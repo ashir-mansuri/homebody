@@ -3,16 +3,19 @@
 .web .side { padding-top: 14px; }
 .web #app:not(.quick) { height: 100dvh; }
 .web button, .web summary, .web label { cursor: pointer; }
+.web .toasts { bottom: 150px; }
 .no-mic [data-do=mic] { display: none; }
 main > header .menu { right: auto; left: 10px; display: none; }
 .scrim { display: none; }
 .allow { background: var(--ink); color: var(--wall); border-radius: 9px; padding: 5px 13px; font-weight: 550; flex: none; }
 
 /* ---------- getting the AI ---------- */
-.getting .home { overflow-y: auto; }
-.getting .starts, .getting .dock, .getting .spill { display: none; }
-.web.getting .home { justify-content: safe center; }
-.web.getting .home h2 { margin-top: 0; }
+.getting.empty .home { overflow-y: auto; }
+.getting.empty .starts, .getting.empty .dock, .getting.empty .spill { display: none; }
+.web.getting.empty .home { justify-content: safe center; }
+.web.getting.empty .home h2 { margin-top: 0; }
+.get { display: none; }
+.getting .get { display: block; }
 .get { width: 100%; max-width: 480px; margin-top: 10px; text-align: center; color: var(--ink-2); }
 .get .first { margin-top: 12px; padding: 11px 15px; border-radius: 12px; background: var(--raise); color: var(--ink); font-size: 14px; line-height: 1.45; text-align: left; }
 .get fieldset { border: 0; padding: 0; margin: 20px 0 16px; text-align: left; }
@@ -36,11 +39,24 @@ main > header .menu { right: auto; left: 10px; display: none; }
 .get .load button { padding: 5px 14px; border-radius: 9px; font-weight: 550; color: var(--ink); }
 .get .load button:hover { background: var(--raise); }
 .get .oops { padding-top: 12px; }
-.get .back { display: block; margin: 14px auto 0; color: var(--ink-2); padding: 4px 10px; border-radius: 8px; }
-.get .back:hover { color: var(--ink); background: var(--raise); }
+.get .back, .get .instead { display: block; margin: 14px auto 0; color: var(--ink-2); padding: 4px 10px; border-radius: 8px; }
+.get .back:hover, .get .instead:hover { color: var(--ink); background: var(--raise); }
 
 .brains { border-top: 1px solid var(--line); padding: 13px 0 8px; }
 .brains h3 { font-size: 15px; font-weight: 400; }
+.settings .online label { border: 0; padding: 9px 0 5px; }
+.online p, .online ol { font-size: 13px; line-height: 1.45; color: var(--ink-2); padding: 3px 0; }
+.online ol { padding: 6px 0 6px 18px; }
+.online a { color: var(--ink); text-underline-offset: 3px; }
+.online .brain span { font-size: 14px; }
+.key { display: flex; gap: 8px; padding: 2px 0 6px; }
+.key input { flex: 1; min-width: 0; background: var(--wall); border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; }
+.key button { background: var(--ink); color: var(--wall); border-radius: 10px; padding: 0 15px; font-weight: 550; flex: none; }
+.key button:disabled { opacity: .6; }
+.online .oops { color: var(--oops); }
+.net { display: inline-block; vertical-align: -3px; margin-right: 7px; color: var(--ink-3); }
+.net .i { width: 15px; height: 15px; }
+.oops button { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .brain { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .brain > span { flex: 1; }
 .brain b { font-weight: 550; }
@@ -64,15 +80,17 @@ main > header .menu { right: auto; left: 10px; display: none; }
   .web .composer textarea, .web .find input, .web .settings textarea, .web .settings select { font-size: 16px; }
   .web .tools button { height: 40px; min-width: 40px; }
   .web .pill i { display: none; }
+  .web .key input { font-size: 16px; }
   .web .pill span { display: inline-block; }
   .web .pill span::first-letter { text-transform: uppercase; }
   .web .starts button { height: 42px; }
-  .web .toasts { width: calc(100vw - 24px); bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .web .toasts { width: calc(100vw - 24px); bottom: calc(150px + env(safe-area-inset-bottom)); }
   .web .toast { justify-content: space-between; }
   .web dialog { max-width: 100vw; width: 100vw; margin: auto 0 0; border-radius: 20px 20px 0 0; max-height: 90dvh; }
   .web .settings form { padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
   .web .status { padding-top: 7px; }
 }
+@media (max-width: 480px) { .web .pill[data-do=use-folders] span, .web .pill[data-do=think] span { display: none; } .web .pill[data-do=use-folders], .web .pill[data-do=think] { padding: 0; } }
 @media (hover: none) {
   .web .acts, .web .chat .bin { opacity: 1; }
   .web .you .acts { position: static; margin-top: -4px; }

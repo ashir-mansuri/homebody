@@ -32,6 +32,18 @@ The AI runs inside the page, on your own device. The website only hands over the
 | Medium | 1.9 GB | Most computers |
 | Large | 3.4 GB | Computers with 16 GB of memory. The same AI as in the Mac app |
 
+### The online mode
+
+The web app can also use a stronger AI over the internet, on a free plan. It is off until you press **Online**, and it needs no download.
+
+1. Press **Online**, and follow the link to get a free key from [Google](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys). Do not add a payment method there, so it can never cost anything.
+2. Paste the key. It stays in your browser. It is never part of this repository. Do not put it in any file here, because everyone can read them.
+
+- A chat is online from its first message, or not at all. Your folders, your other chats and what you wrote in About you are never sent.
+- What you write and add in an online chat goes to that service. On its free plan, Google may use it to improve its products, and people may read it. Keep private papers to the AI on your device.
+- Free plans have a daily limit, and the services change it now and then. **Think longer** uses Google's stronger model, which has fewer free answers a day; when they are used up, Homebody goes on with the lighter one.
+- Online answers do not include a live web search, so they can still be out of date.
+
 What is different from the Mac app:
 
 - It is slower, because a browser can't use the whole chip. Without a graphics chip it is very slow.
@@ -59,7 +71,7 @@ There is also a larger AI that knows more, but it is much slower and needs most 
 
 Yes, after the download. You can turn off Wi-Fi and check.
 
-The web app may load only its own files, and the AI from Hugging Face. The browser blocks every other connection. For the Mac app:
+The web app may load only its own files and the AI from Hugging Face, and reach the two services of the online mode, which is off until you switch it on. The browser blocks every other connection. For the Mac app:
 
 - The AI runs inside your Mac. It listens only on the Mac itself, and only answers requests with a key that changes each time the app opens.
 - The window is not allowed to connect to anything else, so even a harmful file cannot make it send your text away.

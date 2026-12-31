@@ -10,7 +10,7 @@ def cases(code):
     return out
 
 # Requests that only make sense in one of the two homes
-ONLY_WEB = {'folder-allow', 'brain-delete'}
+ONLY_WEB = {'folder-allow', 'brain-delete', 'service', 'key-use', 'key-forget'}
 ONLY_MAC = {'ocr', 'login', 'shortcut', 'folder', 'reveal', 'fit', 'open-main', 'open-folders', 'close-quick', 'checked'}
 site = {n: (ROOT / 'site' / f'{n}.js').read_text() for n in ('site', 'library')}
 

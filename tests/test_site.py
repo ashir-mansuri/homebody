@@ -12,17 +12,17 @@ IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605
 class Site(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.pages, cls.hub = site.serve(site.Pages), site.serve(site.Hub, 'huggingface.co')
+        cls.pages, cls.hub, cls.cloud = site.serve(site.Pages), site.serve(site.Hub, 'huggingface.co'), site.serve(site.Cloud, 'cloud')
         cls.url = f'http://127.0.0.1:{cls.pages.server_port}/homebody/'; cls.p = sync_playwright().start()
         if not SAMPLES.exists(): samples.make() if hasattr(samples, 'make') else None
     @classmethod
     def tearDownClass(cls): cls.p.stop(); cls.pages.shutdown(); cls.hub.shutdown()
-    def setUp(self): site.Pages.down = False; site.Hub.slow = 0; site.Hub.asked = []; self.dir = tempfile.mkdtemp(); self.open()
+    def setUp(self): site.Pages.down = False; site.Hub.slow = 0; site.Hub.asked = []; site.Cloud.asked = []; site.Cloud.used_up = set(); self.dir = tempfile.mkdtemp(); self.open()
     def tearDown(self): self.c.close(); shutil.rmtree(self.dir, ignore_errors=True)
 
     def open(self, **k):
         k = {'viewport': {'width': 1180, 'height': 800}, **k}; n = site.MODEL.stat().st_size
-        self.c = self.p.chromium.launch_persistent_context(self.dir, channel='chrome', color_scheme='dark', **k, args=['--no-sandbox', '--no-proxy-server', '--ignore-certificate-errors', f'--host-resolver-rules=MAP huggingface.co 127.0.0.1:{self.hub.server_port}'])
+        self.c = self.p.chromium.launch_persistent_context(self.dir, channel='chrome', color_scheme='dark', **k, args=['--no-sandbox', '--no-proxy-server', '--ignore-certificate-errors', f'--host-resolver-rules=MAP huggingface.co 127.0.0.1:{self.hub.server_port}, MAP generativelanguage.googleapis.com 127.0.0.1:{self.cloud.server_port}, MAP api.groq.com 127.0.0.1:{self.cloud.server_port}'])
         brains = {i: {'label': i.title(), 'bytes': n, 'about': 'For tests.', 'url': f'https://huggingface.co/x/{i}.gguf'} for i in ('small', 'medium')}
         self.c.add_init_script(f'window.HOMEBODY_BRAINS = {json.dumps(brains)};')
         self.pg = self.c.pages[0]; self.errors, self.asked = [], set()
@@ -35,7 +35,7 @@ class Site(unittest.TestCase):
         while not self.pg.evaluate(js): self.assertLess(time.time(), end, js); time.sleep(.1)
     def get(self): self.pg.click('.go'); self.lamp('awake')
     def ask(self, text):
-        self.pg.fill('.composer textarea', text); self.pg.keyboard.press('Enter'); self.pg.wait_for_selector('.send[aria-label=Send]', timeout=300000, state='attached'); self.assertEqual(self.pg.query_selector_all('.oops:not([hidden])'), []); return self.pg.inner_text('.ai:last-child')
+        self.pg.fill('.composer textarea', text); self.pg.keyboard.press('Enter'); self.pg.wait_for_selector('.send[aria-label=Send]', timeout=300000, state='attached'); self.assertEqual(self.pg.locator('.ai:last-child .oops').count(), 0, self.pg.inner_text('.ai:last-child')); return self.pg.inner_text('.ai:last-child')
     def chat(self): return self.pg.evaluate('''() => new Promise((ok) => { const r = indexedDB.open('homebody'); r.onsuccess = () => { const q = r.result.transaction('chats').objectStore('chats').getAll(); q.onsuccess = () => ok(q.result.map((c) => JSON.parse(c.json)).sort((a, b) => b.at - a.at)[0]); }; })''')
     def sent(self): return [m for m in self.chat()['messages'] if m['role'] == 'user'][-1]['sent']
 
@@ -94,6 +94,44 @@ class Site(unittest.TestCase):
     def test_choosing_another_ai(self):
         self.get(); self.pg.click('text=Settings'); self.assertIn('In use', self.pg.inner_text('.brain.on')); self.pg.click('.brain:not(.on) >> text=Get'); self.pg.wait_for_selector('.get'); self.assertTrue(self.pg.is_checked('[value=small]')); self.assertIn('Keep using Medium', self.pg.inner_text('.back')); self.get()
         self.pg.click('text=Settings'); self.assertIn('Small', self.pg.inner_text('.brain.on')); self.pg.click('.brain.on [data-do=brain-delete]'); self.lamp('awake'); self.pg.click('text=Settings'); self.pg.wait_for_selector('.brain.on:has-text("Medium")')
+
+    KEY = 'k' * 39
+    def go_online(self):
+        self.pg.click('.instead'); self.pg.wait_for_selector('.key input'); self.pg.fill('.key input', self.KEY); self.pg.click('.key button'); self.pg.wait_for_selector('dialog[open]', state='detached'); self.pg.wait_for_selector('.pill[data-do=online][aria-pressed=true]')
+    def test_online_without_any_download(self):
+        self.pg.wait_for_selector('.get'); self.pg.click('.instead'); self.pg.fill('.key input', 'x' * 30); self.pg.click('.key button'); self.pg.wait_for_selector('.online .oops:has-text("did not accept your key")')
+        self.pg.fill('.key input', self.KEY); self.pg.keyboard.press('Enter'); self.pg.wait_for_selector('.pill[data-do=online][aria-pressed=true]'); self.assertIn('goes to Google', self.pg.inner_text('.status')); self.assertIn('Good', self.pg.inner_text('.home h2').replace('Still up', 'Good'))
+        self.assertIn('ચા સરસ છે.', self.ask('What is tea?')); q = site.Cloud.asked[-1]; self.assertEqual((q['model'], q['reasoning_effort']), ('gemini-3.5-flash-lite', 'minimal')); self.assertEqual(set(q), {'model', 'messages', 'stream', 'max_tokens', 'reasoning_effort', 'host'}); self.assertNotIn('without the internet', q['messages'][0]['content'])
+        # the stronger model, and what happens when its free answers are used up
+        self.pg.click('[data-do=think]'); self.ask('And coffee?'); self.assertEqual(site.Cloud.asked[-1]['model'], 'gemini-3.8-flash'); self.assertEqual(len(site.Cloud.asked[-1]['messages']), 4)
+        site.Cloud.used_up = {'gemini-3.8-flash'}; self.ask('And milk?'); self.assertEqual([a['model'] for a in site.Cloud.asked[-2:]], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+        site.Cloud.used_up.add('gemini-3.5-flash-lite'); self.pg.fill('.composer textarea', 'And water?'); self.pg.keyboard.press('Enter'); self.pg.wait_for_selector('.oops:has-text("free answers for now are used up"):has-text("starts counting again at")')
+        self.assertEqual(self.asked & {'huggingface.co'}, set()); self.assertEqual({a for a in self.asked if not a.startswith('127.0.0.1')}, {'generativelanguage.googleapis.com'})
+        # the key stays in this browser, and is still there after a restart
+        self.pg.reload(); self.pg.wait_for_selector('.pill[data-do=online][aria-pressed=true]'); site.Cloud.used_up = set(); self.pg.click('.chat button'); self.pg.wait_for_selector('.said:has-text("And milk?")'); self.assertIn('ચા', self.ask('One more?')); self.assertNotIn(self.KEY, json.dumps(self.chat()))
+        self.c.set_offline(True); self.pg.wait_for_selector('.status:has-text("There is no internet")'); self.c.set_offline(False); self.pg.wait_for_selector('.status:has-text("goes to Google")')
+        self.pg.click('text=Settings'); self.pg.click('[data-do=key-forget]'); self.pg.wait_for_selector('.key input'); self.assertNotIn(self.KEY, self.pg.evaluate('JSON.stringify(localStorage)')); self.pg.keyboard.press('Escape'); self.assertEqual(self.pg.get_attribute('.pill[data-do=online]', 'aria-pressed'), 'false')
+        self.assertEqual([e for e in self.errors if '400' not in e and '429' not in e and 'ERR_' not in e], [])
+
+    def test_nothing_from_this_device_goes_online(self):
+        self.get(); self.papers(); self.pg.click('.side >> text=Folders'); self.pg.click('.add'); self.pg.wait_for_selector('text=3 files read'); self.pg.keyboard.press('Escape')
+        self.pg.click('text=Settings'); self.pg.fill('[name=about]', 'I am SECRETNAME'); self.pg.press('[name=about]', 'Tab'); self.pg.keyboard.press('Escape'); self.ask('What is my car insurance policy number?'); self.assertIn('KX-4471-09', self.sent())
+        self.pg.click('[data-do=online]'); self.pg.fill('.key input', self.KEY); self.pg.click('.key button'); self.pg.wait_for_selector('.toast:has-text("Online is on")'); self.assertEqual(self.pg.locator('.said').count(), 0)  # a new chat
+        self.assertEqual(self.pg.get_attribute('[data-do=use-folders]', 'aria-pressed'), 'false'); self.ask('What is my car insurance policy number?'); self.pg.click('[data-do=use-folders]'); self.pg.wait_for_selector('.toast:has-text("Folder search works only on this device")')
+        self.ask('Tell me more'); all_sent = json.dumps(site.Cloud.asked); self.assertEqual(len(site.Cloud.asked), 2)
+        for secret in ('KX-4471', 'SECRETNAME', 'CarInsurance', 'Papers'): self.assertNotIn(secret, all_sent)
+        # back on this device in the same chat, and then online again: that has to be a new chat
+        self.pg.click('[data-do=online]'); self.lamp('awake'); self.ask('PRIVATEWORD'); self.assertEqual(len(site.Cloud.asked), 2); self.pg.click('[data-do=online]'); self.pg.wait_for_selector('.toast:has-text("new online chat")'); self.ask('Hello'); self.assertNotIn('PRIVATEWORD', json.dumps(site.Cloud.asked)); self.assertEqual(len(site.Cloud.asked[-1]['messages']), 2)
+        # an old chat from this device stays here, even while the next new chat would be online
+        self.pg.click('.chat:last-of-type button'); self.pg.wait_for_selector('.said:has-text("policy number")'); self.assertEqual(self.pg.get_attribute('[data-do=online]', 'aria-pressed'), 'false'); self.ask('Thanks'); self.assertEqual(len(site.Cloud.asked), 3)
+
+    def test_files_and_images_online(self):
+        self.pg.wait_for_selector('.get'); self.go_online(); self.pg.set_input_files('.composer input[type=file]', str(SAMPLES / 'lease.docx')); self.until("document.querySelectorAll('.chip').length === 1 && !document.querySelector('.chip.busy')"); self.ask('Summarise this'); self.assertIn('File "lease.docx"', site.Cloud.asked[-1]['messages'][-1]['content'])
+        self.pg.click('text=New chat'); self.pg.set_input_files('.composer input[type=file]', str(site.ROOT / 'site/icon-192.png')); self.pg.wait_for_selector('.chip.pic'); self.ask('What is this?'); self.assertEqual([p['type'] for p in site.Cloud.asked[-1]['messages'][-1]['content']], ['image_url', 'text'])
+        # Groq: short chats, no images
+        self.pg.click('text=Settings'); self.pg.select_option('[name=service]', 'groq'); self.pg.wait_for_selector('.key input'); self.pg.fill('.key input', self.KEY); self.pg.click('.key button'); self.pg.wait_for_selector('[data-do=key-forget]'); self.pg.keyboard.press('Escape')
+        self.pg.click('text=New chat'); self.pg.wait_for_selector('.status:has-text("goes to Groq")'); self.ask('Hello'); q = site.Cloud.asked[-1]; self.assertEqual((q['host'], q['model'], q['reasoning_effort']), ('api.groq.com', 'openai/gpt-oss-120b', 'low')); self.assertLessEqual(q['max_tokens'], 2000)
+        self.pg.set_input_files('.composer input[type=file]', str(site.ROOT / 'site/icon-192.png')); self.pg.wait_for_selector('.chip.pic'); self.pg.keyboard.press('Enter'); self.pg.wait_for_selector('.oops:has-text("can’t look at images")')
 
     def test_a_second_tab_says_so(self):
         self.get(); two = self.c.new_page(); two.goto(self.url); two.wait_for_selector('.toast:has-text("already open")', timeout=20000); self.assertIn('Start it again', two.inner_text('.status'))

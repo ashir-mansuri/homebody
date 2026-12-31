@@ -2,6 +2,7 @@
 document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <defs>
     <symbol id="i-menu" viewBox="0 0 20 20"><path d="M3.5 6.5h13M3.5 13.5h9"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.7"/><path d="M3.3 10h13.4M10 3.3c2 2 2.9 4.2 2.9 6.7s-.9 4.7-2.9 6.7c-2-2-2.9-4.2-2.9-6.7s.9-4.7 2.9-6.7z"/></symbol>
     <symbol id="i-new" viewBox="0 0 20 20"><path d="M10.5 3.5H6A2.5 2.5 0 0 0 3.5 6v8A2.5 2.5 0 0 0 6 16.5h8a2.5 2.5 0 0 0 2.5-2.5V9.5"/><path d="m9 11 .6-2.4 6.2-6.2a1.2 1.2 0 0 1 1.8 1.8l-6.2 6.2z"/></symbol>
     <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5"/><path d="m12.5 12.5 4 4"/></symbol>
     <symbol id="i-gear" viewBox="0 0 20 20"><path d="M3.5 6.5h7M14.5 6.5h2M3.5 13.5h2M9.5 13.5h7"/><circle cx="12.5" cy="6.5" r="2"/><circle cx="7.5" cy="13.5" r="2"/></symbol>

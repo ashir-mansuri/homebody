@@ -2,6 +2,7 @@
 // reads folders and speaks. The interface itself is the same, in web/.
 import { Wllama, DOWNLOAD_CONFIG } from './lib/wllama.js';
 import { Library } from './library.js';
+import { Online, SERVICES } from './online.js';
 
 const here = (path) => new URL(path, import.meta.url).href;
 const PHONE = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -162,6 +163,7 @@ const Engine = (() => {
       if (!(await downloaded()).includes(id)) throw new Error('The download did not finish.');
     } catch (e) {
       if (signal.aborted) throw new DOMException('', 'AbortError');
+      if (e.name === 'QuotaExceededError' || /space|quota/i.test(e.message)) throw new Error(`There is not enough free space on this device. This AI needs ${gb(bytes)}. Make some room, or choose a smaller one. What is downloaded so far is kept.`);
       throw new Error(navigator.onLine === false || /fetch|network/i.test(e.message) ? 'The connection was lost. What is downloaded so far is kept. Try again to carry on.' : e.message);
     } finally { document.removeEventListener('visibilitychange', again); light?.release().catch(() => {}); }
   }
@@ -246,11 +248,12 @@ const answers = {
   look: () => { document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--wall').trim(); },
   async info() {
     const have = await Engine.downloaded();
-    return { hears: await Voice.can, brains: Object.entries(BRAINS).map(([id, b]) => ({ id, label: b.label, about: b.about, size: gb(b.bytes), here: have.includes(id), on: have.includes(id) && id === Engine.chosen() })) };
+    return { hears: await Voice.can, services: Object.entries(SERVICES).map(([id, s]) => ({ id, label: s.label, on: id === Online.id })), service: { ready: !!Online.key, note: Online.service.note, maker: Online.service.maker, keys: Online.service.keys }, brains: Object.entries(BRAINS).map(([id, b]) => ({ id, label: b.label, about: b.about, size: gb(b.bytes), here: have.includes(id), on: have.includes(id) && id === Engine.chosen() })) };
   },
   brain: ({ id }) => { sessionStorage.setItem('get', id); location.reload(); }, // the page starts again with the other AI, or offers to download it
   'brain-delete': async ({ id }) => { const on = id === Engine.chosen(); await Engine.remove(id); if (on) location.reload(); },
-  restart: () => { Engine.start().then(() => window.HB.library({ done: 0, of: 0 })); },
+  service: ({ id }) => Online.choose(id), 'key-use': ({ key }) => Online.use(key), 'key-forget': () => Online.forget(),
+  restart: () => { (starting = Engine.start()).then(() => window.HB.library({ done: 0, of: 0 })); },
   copy: ({ text }) => navigator.clipboard.writeText(text),
   read: ({ job, kind, file }) => { if (kind === 'pdf') return pages(file, (note) => window.HB.job({ id: job, note })); throw new Error('Save it as .docx or PDF first, then add it again.'); },
   export({ name, text }) {
@@ -263,12 +266,27 @@ const answers = {
 };
 window.WEB = {
   mac: async (op, args = {}) => { if (!answers[op]) throw new Error(`Homebody can’t do this in a browser (${op}).`); return answers[op](args); },
-  chat: Engine.chat, count: Engine.count, state: async () => Engine.state(), slow: Engine.slow,
+  // Only a chat that was started online passes true here
+  chat: (body, signal, online) => (online ? Online.chat(body, signal) : Engine.chat(body, signal)),
+  count: (text, online) => (online ? Online.count(text) : Engine.count(text)),
+  state: async (online) => (online ? (navigator.onLine ? 'awake' : 'off') : Engine.state()),
+  slow: Engine.slow, turn,
+  online: () => ({ ready: !!Online.key, maker: Online.service.maker, room: Online.service.room }),
 };
+// The chat on screen went online, or back to this device. The AI here starts only when a chat needs it.
+let away = false, starting = null;
+async function turn(online) {
+  away = online;
+  if (online) { document.body.classList.remove('getting'); return; }
+  await (starting ??= Engine.start());
+  if (!away && Engine.state() === 'none' && document.body.classList.contains('empty')) await offer();
+}
 
 // ---------- the first visit, or another AI: the download ----------
 async function offer() {
-  const have = await Engine.downloaded();
+  const have = await Engine.downloaded(), busy = document.querySelector('.get[data-busy]');
+  if (away) return;
+  if (busy) { document.body.classList.add('getting'); document.querySelector('.home h2').textContent = 'Get the AI'; return; }
   const home = document.querySelector('.home'), old = home.querySelector('.get');
   const start = BRAINS[saved().brain] ? saved().brain : BEST;
   const box = document.createElement('form');
@@ -280,20 +298,21 @@ async function offer() {
     <button class="go">Download</button>
     <div class="load" hidden><progress max="1" value="0"></progress><p role="status"></p><button type="button">Stop</button></div>
     <p class="oops" role="alert" hidden></p>
-    ${have.length ? `<button type="button" class="back">Keep using ${BRAINS[have[0]].label}</button>` : ''}`;
+    ${have.length ? `<button type="button" class="back">Keep using ${BRAINS[have[0]].label}</button>` : '<button type="button" class="instead">Or use a free online AI now</button>'}`;
   if (old) old.replaceWith(box); else home.append(box);
   document.body.classList.add('getting');
   home.querySelector('h2').textContent = 'Get the AI';
   const $ = (s) => box.querySelector(s), pick = () => new FormData(box).get('brain');
   const label = () => { $('.go').textContent = `Download ${gb(BRAINS[pick()].bytes)}`; };
   label(); box.onchange = label;
+  if ($('.instead')) $('.instead').onclick = () => window.HB.online();
   const back = $('.back'); if (back) back.onclick = () => { sessionStorage.removeItem('get'); location.reload(); };
   let abort;
   $('.load button').onclick = () => abort?.abort();
   box.onsubmit = async (e) => {
     e.preventDefault();
     const id = pick(), began = performance.now(); let first = null;
-    abort = new AbortController();
+    abort = new AbortController(); box.dataset.busy = '1';
     localStorage.setItem('settings', JSON.stringify({ ...saved(), brain: id })); window.HB.took({ json: JSON.stringify({ brain: id }) });
     $('fieldset').disabled = true; $('.go').hidden = $('.oops').hidden = true; $('.load').hidden = false; $('.load p').textContent = 'Connecting';
     try {
@@ -303,9 +322,10 @@ async function offer() {
         $('progress').value = loaded / total;
         $('.load p').textContent = `${gb(loaded)} of ${gb(total)}.${s > 5 && Number.isFinite(left) ? ` ${left < 90 ? 'About a minute left.' : `About ${Math.round(left / 60)} minutes left.`}` : ''} Keep this page open.`;
       });
-      sessionStorage.removeItem('get'); document.body.classList.remove('getting'); box.remove();
-      window.HB.new(); Engine.start();
+      sessionStorage.removeItem('get'); document.body.classList.remove('getting'); box.remove(); starting = null;
+      if (!away) window.HB.new(); // the AI starts with the new chat. Someone who is chatting online meanwhile is not interrupted.
     } catch (x) {
+      delete box.dataset.busy;
       $('fieldset').disabled = false; $('.go').hidden = false; $('.load').hidden = true;
       if (x.name !== 'AbortError') { $('.oops').hidden = false; $('.oops').textContent = x.message; }
     }
@@ -331,5 +351,3 @@ if (PHONE) document.body.classList.add('phone');
 Voice.can.then((yes) => document.body.classList.toggle('no-mic', !yes));
 for (const f of ['icons', 'read', 'md', 'ai', 'folders', 'app']) await classic(here(`../web/${f}.js`));
 document.getElementById('waiting')?.remove();
-await Engine.start();
-if (Engine.state() === 'none') await offer();

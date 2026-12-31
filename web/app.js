@@ -17,7 +17,8 @@ let firstLook;              // done when the folders are known, just after the s
 let lamp = 'waking';
 let hearing = false, spoken = false, talking = null;
 
-function fresh() { return { id: newId(), title: '', at: Date.now(), files: [], messages: [], from: 0 }; }
+// A chat is online from its first message, or never. So nothing from a chat on this device can go out later.
+function fresh() { return { id: newId(), title: '', at: Date.now(), files: [], messages: [], from: 0, ...(Web && settings.online && Web.online().ready ? { online: true } : {}) }; }
 
 // ---------- frame ----------
 const COMPOSER = `
@@ -28,6 +29,7 @@ const COMPOSER = `
     <div class="tools">
       <button type="button" data-do="attach" title="Add a file or image" aria-label="Add a file or image">${icon('plus')}</button>
       <button type="button" class="pill" data-do="use-folders" aria-pressed="false" title="Search your folders for each question">${icon('folder')}<span><i>My </i>folders</span></button>
+      ${Web ? `<button type="button" class="pill" data-do="online" aria-pressed="false" title="Use a stronger AI over the internet">${icon('globe')}<span>Online</span></button>` : ''}
       <button type="button" class="pill" data-do="think" aria-pressed="false" title="Slower, but better for hard questions">${icon('think')}<span>Think<i> longer</i></span></button>
       <span class="gap"></span>
       <button type="button" data-do="mic" title="Talk (⌘D)" aria-label="Talk">${icon('mic')}</button>
@@ -76,15 +78,16 @@ const input = $('textarea'), form = $('.composer'), picker = $('input[type=file]
 
 // ---------- the lamp: one light that shows what the AI is doing ----------
 let lowPower = !!window.BOOT.lowPower;
-const LAMP_TEXT = { waking: 'Waking up the AI', awake: `Runs on ${HERE}. Nothing you type leaves it.`, asleep: 'Resting to free up memory. It wakes when you ask.', off: 'The AI has stopped.', none: 'Get the AI to start. It downloads once.' };
+const LAMP_TEXT = { waking: 'Waking up the AI', awake: `Runs on ${HERE}. Nothing you type leaves it.`, asleep: 'Resting to free up memory. It wakes when you ask.', off: 'The AI has stopped.', none: 'There is no AI on this device yet. <button data-do="get-ai">Get it</button>' };
 function setLamp(s) {
   lamp = s;
   document.body.dataset.lamp = run ? 'busy' : s;
   const st = $('.status');
-  if (st && !hearing) st.innerHTML = s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : s === 'awake' && lowPower ? 'Low Power Mode is on, so answers are slower.' : s === 'awake' && Web?.slow() ? Web.slow() : LAMP_TEXT[s];
+  if (st && !hearing) st.innerHTML = chat.online ? (s === 'off' ? 'There is no internet. Turn Online off to use the AI on this device.' : `Online. What you write and add here goes to ${esc(Web.online().maker)}.`) : s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : s === 'awake' && lowPower ? 'Low Power Mode is on, so answers are slower.' : s === 'awake' && Web?.slow() ? Web.slow() : LAMP_TEXT[s];
 }
 // Right after the app opens, the engine does not answer at all yet. That is waking up too.
-async function awake(aborted = () => false) {
+async function awake(aborted = () => false, online = false) {
+  if (online) return;
   while (!aborted()) {
     const s = await Ai.state();
     if (s === 'awake' || s === 'asleep' || (s === 'off' && lamp === 'off')) return;
@@ -95,7 +98,7 @@ async function awake(aborted = () => false) {
 let timer;
 async function watch() {
   clearTimeout(timer);
-  const s = await Ai.state();
+  const s = await Ai.state(chat.online);
   if (!run) setLamp(s === 'off' && lamp === 'waking' ? 'waking' : s);
   timer = setTimeout(watch, lamp === 'waking' ? 700 : 15000);
 }
@@ -110,6 +113,7 @@ function sync() {
   b.disabled = !run && (idle || pending.some((p) => p.busy));
   $('[data-do=think]').setAttribute('aria-pressed', settings.think);
   $('[data-do=use-folders]').setAttribute('aria-pressed', searching());
+  $('[data-do=online]')?.setAttribute('aria-pressed', !!chat.online);
   $('[data-do=mic]', form).classList.toggle('on', hearing);
   const tray = $('.tray');
   tray.hidden = !pending.length;
@@ -198,16 +202,17 @@ const content = (m) => (m.role === 'assistant' ? m.text : m.images?.length
 async function trim(chat) {
   // When the chat outgrows the AI's memory, let go of the oldest part in one bigger step,
   // so the AI does not have to read the chat again for every question.
-  let total = await (sys.tokens ??= Ai.count(sys()));
+  const on = chat.online, limit = Ai.limits(on);
+  let total = await Ai.count(sys(on), on);
   const costs = [];
-  for (const m of chat.messages.slice(0, -1)) costs.push((m.tokens ??= await Ai.count(m.role === 'user' ? (typeof content(m) === 'string' ? content(m) : content(m).at(-1).text) : m.text) + (m.images?.length || 0) * Ai.LIMITS.image + 8));
+  for (const m of chat.messages.slice(0, -1)) costs.push((m.tokens ??= await Ai.count(m.role === 'user' ? (typeof content(m) === 'string' ? content(m) : content(m).at(-1).text) : m.text, on) + (m.images?.length || 0) * limit.image + 8));
   total += costs.slice(chat.from).reduce((a, b) => a + b, 0);
-  if (total <= Ai.LIMITS.history) return;
-  while (chat.from < costs.length - 1 && total > Ai.LIMITS.history * 0.6) { total -= costs[chat.from++]; if (chat.from < costs.length - 1 && chat.messages[chat.from].role === 'assistant') total -= costs[chat.from++]; }
+  if (total <= limit.history) return;
+  while (chat.from < costs.length - 1 && total > limit.history * 0.6) { total -= costs[chat.from++]; if (chat.from < costs.length - 1 && chat.messages[chat.from].role === 'assistant') total -= costs[chat.from++]; }
 }
-const sys = () => Ai.system(settings.about);
+const sys = (online) => Ai.system(settings.about, online);
 const history = (chat, end) => chat.messages.slice(chat.from, end).filter((m) => m.role === 'user' || m.text).map((m) => ({ role: m.role, content: content(m) }));
-const searching = () => settings.folders && library.list.length > 0;
+const searching = () => !chat.online && settings.folders && library.list.length > 0;
 const seenPassages = (chat) => new Set(chat.messages.slice(chat.from).flatMap((m) => m.hits?.files.flatMap((f) => f.parts.map((p) => p.row)) || []));
 
 // A small model can miscopy a number. Any longer number in the answer must be written in what it was given.
@@ -218,8 +223,8 @@ function strayNumbers(answer, i) {
 }
 
 async function answer(q, { wantAll = false } = {}) {
-  const mine = chat, a = { role: 'assistant', text: '', think: '' };
-  const job = run = { abort: new AbortController(), chat: mine, msg: a, note: lamp === 'awake' ? '' : 'Waking up' };
+  const mine = chat, online = !!mine.online, a = { role: 'assistant', text: '', think: '' };
+  const job = run = { abort: new AbortController(), chat: mine, msg: a, note: online || lamp === 'awake' ? '' : 'Waking up' };
   await save(mine);
   mine.messages.push(a);
   // Drawing stops while the window is on another desktop, so use a plain timer then
@@ -227,17 +232,17 @@ async function answer(q, { wantAll = false } = {}) {
   draw(); setLamp(lamp); toEnd(true);
   let sayFrom = 0;
   try {
-    await awake(() => job.abort.signal.aborted);
+    await awake(() => job.abort.signal.aborted, online);
     if (q.sent === undefined) {
       let found;
-      if (settings.folders) await firstLook;
-      if (searching()) {
+      if (settings.folders && !online) await firstLook;
+      if (!online && searching()) {
         job.note = 'Searching your folders'; paint();
         found = await Folders.find({ question: q.text, before: [{ role: 'system', content: sys() }, ...history(mine, -2)], seen: seenPassages(mine), signal: job.abort.signal });
         q.hits = found?.hits;
       }
       const { sent, read } = await Ai.compose({
-        found: found?.text,
+        found: found?.text, online,
         question: q.text, files: mine.files, seen: seenFiles(mine), wantAll, signal: job.abort.signal,
         step: (name, n, of, share) => { job.note = `Reading ${name}, part ${n} of ${of}`; job.share = (n - 1 + (share || 0)) / of; paint(); },
       });
@@ -245,13 +250,13 @@ async function answer(q, { wantAll = false } = {}) {
     }
     await trim(mine);
     const done = await Ai.ask({
-      think: settings.think, signal: job.abort.signal,
-      messages: [{ role: 'system', content: sys() }, ...history(mine, -1)],
+      think: settings.think, signal: job.abort.signal, online,
+      messages: [{ role: 'system', content: sys(online) }, ...history(mine, -1)],
       on: (e) => {
         if (e.reading != null) { job.note = e.reading < 1 && (q.read?.length || q.images?.length) ? 'Reading' : 'Thinking'; job.share = e.reading < 1 ? e.reading : undefined; }
         if (e.thinking) { a.think += e.thinking; job.note = 'Thinking'; job.share = undefined; }
         if (e.text) { a.text += e.text; if (spoken) sayFrom = sayReady(a.text, sayFrom); }
-        if (lamp !== 'awake') setLamp('awake');
+        if (lamp !== 'awake' && !!chat.online === online) setLamp('awake');
         paint();
       },
     });
@@ -260,13 +265,14 @@ async function answer(q, { wantAll = false } = {}) {
     if (spoken) sayReady(a.text, sayFrom, true);
   } catch (e) {
     if (e.name === 'AbortError') a.stopped = true;
-    else a.error = (await Ai.state()) === 'off' ? 'The AI engine stopped.' : e.message;
+    else a.error = !online && (await Ai.state()) === 'off' ? 'The AI engine stopped.' : e.message;
+    if (e.key) a.key = true;
   }
   run = null; spoken = false; mine.at = Date.now();
   if (a.stopped && !a.text) mine.messages.pop();
   await save(mine);
   if (chat === mine) { draw(); if (!QUICK) toEnd(); }
-  setLamp(await Ai.state());
+  setLamp(await Ai.state(chat.online));
 }
 function stop() { run?.abort.abort(); hush(); }
 
@@ -311,7 +317,7 @@ function fill(node, m, i) {
     (m.think?.trim() ? `<details class="thought"${wasOpen ? ' open' : ''}><summary>${live && !m.text ? 'Thinking it through' : 'How it thought about this'}</summary><div>${esc(m.think.trim())}</div></details>` : '') +
     (m.text ? `<div class="md">${Md.html(m.text)}</div>` : '') +
     (live && !m.text ? `<p class="wait"><span class="window small">${panes}</span><span>${esc(run.note || 'Thinking')}</span>${run.share !== undefined ? `<progress max="1" value="${run.share}"></progress>` : ''}</p>` : '') +
-    (m.error ? `<p class="oops">${esc(m.error)}</p>` : '') +
+    (m.error ? `<p class="oops">${esc(m.error)}${m.key ? ' <button data-do="settings">Open Settings</button>' : ''}</p>` : '') +
     (m.stopped ? '<p class="note">You stopped this answer.</p>' : m.cut ? '<p class="note">The answer reached its length limit. Ask it to continue.</p>' : '');
   if (live) return;
   const q = chat.messages[i - 1] || {};
@@ -376,7 +382,7 @@ function drawList() {
   box.replaceChildren(...rows.flatMap((c) => {
     const w = when(c.at), out = [];
     if (w !== last) out.push(el(`<h2>${last = w}</h2>`));
-    out.push(el(`<div class="chat${c.id === chat.id ? ' on' : ''}"><button data-do="open" data-id="${c.id}"${c.id === chat.id ? ' aria-current="true"' : ''}>${esc(c.title || 'New chat')}</button><button class="bin" data-do="delete" data-id="${c.id}" title="Delete" aria-label="Delete ${esc(c.title)}">${icon('bin')}</button></div>`));
+    out.push(el(`<div class="chat${c.id === chat.id ? ' on' : ''}"><button data-do="open" data-id="${c.id}"${c.id === chat.id ? ' aria-current="true"' : ''}>${c.online ? `<span class="net" title="Online chat">${icon('globe')}</span>` : ''}${esc(c.title || 'New chat')}</button><button class="bin" data-do="delete" data-id="${c.id}" title="Delete" aria-label="Delete ${esc(c.title)}">${icon('bin')}</button></div>`));
     return out;
   }));
   if (found && !rows.length) box.replaceChildren(el('<p class="none">No chat has those words.</p>'));
@@ -385,16 +391,25 @@ function drawList() {
 // ---------- saving ----------
 async function save(c) {
   if (!c.messages.length) return;
-  const row = { id: c.id, title: c.title, at: c.at };
+  const row = { id: c.id, title: c.title, at: c.at, ...(c.online && { online: true }) };
   index = [row, ...index.filter((x) => x.id !== c.id)];
   try { await mac('save', { id: c.id, head: JSON.stringify(row), json: JSON.stringify(c) }); } catch (e) { toast(`This chat could not be saved. ${e.message || e}`); }
 }
 async function open(id) {
   if (id === chat.id) return;
-  try { chat = run?.chat.id === id ? run.chat : JSON.parse(await mac('load', { id })); pending = []; input.value = ''; draw(); grow(); toEnd(true); input.focus(); }
+  try { chat = run?.chat.id === id ? run.chat : JSON.parse(await mac('load', { id })); pending = []; input.value = ''; draw(); grow(); toEnd(true); input.focus(); turned(); }
   catch { toast('This chat could not be opened.'); }
 }
-function reset() { chat = fresh(); pending = []; input.value = ''; hush(); greet(); draw(); grow(); input.focus(); }
+function reset() { chat = fresh(); pending = []; input.value = ''; hush(); greet(); draw(); grow(); input.focus(); turned(); }
+// The chat on screen may be online or on this device: show it, and start the AI on this device only when it is needed
+function turned() { if (!Web) return; if (chat.online) greet(); Web.turn(!!chat.online); watch(); sync(); }
+function setOnline(on) {
+  settings.online = on; keep();
+  if (on && chat.messages.length && !chat.online) { const text = input.value, files = pending; reset(); input.value = text; pending = files; grow(); toast('This is a new online chat. Nothing from your other chats is sent.'); return; }
+  if (on) chat.online = true; else { delete chat.online; for (const m of chat.messages) delete m.tokens; for (const f of chat.files) delete f.tokens; }
+  if (chat.messages.length) save(chat).then(drawList);
+  turned();
+}
 async function remove(id) {
   const row = index.find((c) => c.id === id), json = await mac('load', { id }).catch(() => null);
   if (run?.chat.id === id) stop();
@@ -493,7 +508,7 @@ async function openSettings() {
   d.onchange = async (e) => {
     const { name, type, checked, value } = e.target, v = type === 'checkbox' ? checked : value;
     if (name === 'login') { try { await mac('login', { on: v }); } catch (x) { e.target.checked = !v; toast(x.message || String(x)); } return; }
-    settings[name] = v; sys.tokens = undefined;
+    settings[name] = v;
     await keep();
     if (name === 'look') look();
     if (name === 'brain') { stop(); setLamp('waking'); await mac('brain', { id: v }); watch(); }
@@ -510,18 +525,28 @@ async function openWebSettings() {
     <label class="tall"><span>About you<small>Homebody keeps this in mind in every chat.</small></span><textarea name="about" rows="3" placeholder="My work, my languages, how I like answers">${esc(settings.about)}</textarea></label>
     <label><span>Look</span><select name="look">${[['night', 'Night'], ['day', 'Day'], ['auto', 'Same as this device']].map(([v, t]) => `<option value="${v}"${v === settings.look ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     ${info.hears ? `<label><span>Read answers aloud when I talk</span><input type="checkbox" role="switch" name="aloud"${settings.aloud ? ' checked' : ''}></label>` : ''}
-    <div class="brains"><h3>AI</h3>${info.brains.map((b) => `<div class="brain${b.on ? ' on' : ''}"><span><b>${b.label}</b><small>${esc(b.about)}</small></span>${b.on ? '<small>In use</small>' : `<button type="button" data-do="brain" data-id="${b.id}">${b.here ? 'Use' : `Get, ${b.size}`}</button>`}${b.here ? `<button type="button" class="ghost" data-do="brain-delete" data-id="${b.id}" title="Delete this download" aria-label="Delete the ${b.label} AI">${icon('bin')}</button>` : ''}</div>`).join('')}</div>
+    <div class="brains online"><h3>Online AI<small>Stronger answers, free, with your own key. Only for chats where you switch Online on.</small></h3>
+      <label><span>Service</span><select name="service">${info.services.map((s) => `<option value="${s.id}"${s.on ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>
+      <p>${esc(info.service.note)}</p>
+      ${info.service.ready ? '<div class="brain"><span>Your key works and is kept in this browser.</span><button type="button" data-do="key-forget">Remove key</button></div>' : `<ol><li><a href="${info.service.keys}" target="_blank" rel="noopener noreferrer">Get a free key from ${esc(info.service.maker)}</a>. Don’t add a payment method there, so it can never cost anything.</li><li>Paste it here:</li></ol><div class="key"><input name="key" type="password" autocomplete="off" spellcheck="false" aria-label="Your key" placeholder="Your key"><button type="button" data-do="key-use">Use it</button></div><p class="oops" role="alert" hidden></p>`}
+      <p>Online chats never include your folders, your other chats or what you wrote in About you.</p></div>
+    <div class="brains"><h3>AI on this device</h3>${info.brains.map((b) => `<div class="brain${b.on ? ' on' : ''}"><span><b>${b.label}</b><small>${esc(b.about)}</small></span>${b.on ? '<small>In use</small>' : `<button type="button" data-do="brain" data-id="${b.id}">${b.here ? 'Use' : `Get, ${b.size}`}</button>`}${b.here ? `<button type="button" class="ghost" data-do="brain-delete" data-id="${b.id}" title="Delete this download" aria-label="Delete the ${b.label} AI">${icon('bin')}</button>` : ''}</div>`).join('')}</div>
     <div class="facts"><p>Chats are saved in this browser, on this device only. Clearing the browser's data for this site deletes them, and the AI too.</p></div>
   </form>`;
   d.onchange = async (e) => {
     const { name, type, checked, value } = e.target;
-    settings[name] = type === 'checkbox' ? checked : value; sys.tokens = undefined;
+    if (name === 'key') return;
+    if (name === 'service') { await mac('service', { id: value }); openWebSettings(); turned(); return; }
+    settings[name] = type === 'checkbox' ? checked : value;
     await keep();
     if (name === 'look') look();
   };
   d.onclick = (e) => { if (e.target === d) d.close(); };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target.name === 'key') { e.preventDefault(); DO['key-use'](); } };
   if (!d.open) d.showModal();
 }
+let wantsOnline = false; // the person pressed Online before there was a key
+async function askForKey() { wantsOnline = true; await openWebSettings(); const d = $('.settings'), k = $('.key input'); $('.online').scrollIntoView({ block: 'start' }); k?.focus(); d.addEventListener('close', () => { if (!$('.key input')?.value) wantsOnline = false; }, { once: true }); }
 const keep = () => mac('settings', { json: JSON.stringify(settings) });
 const dark = matchMedia('(prefers-color-scheme: dark)');
 function look() { document.documentElement.dataset.look = settings.look === 'auto' ? (dark.matches ? 'night' : 'day') : settings.look; if (!QUICK) mac('look', { look: settings.look }); }
@@ -539,6 +564,15 @@ const DO = {
   new: reset, side: () => document.body.classList.toggle('side-open'), latest: () => toEnd(true), settings: openSettings, mic: listen,
   brain: async (b) => { settings.brain = b.dataset.id; await keep(); mac('brain', { id: b.dataset.id }); },
   'brain-delete': async (b) => { await mac('brain-delete', { id: b.dataset.id }); openWebSettings(); },
+  'get-ai': () => { settings.online = false; keep(); reset(); },
+  online: () => { if (run?.chat === chat) return; if (!chat.online && !Web.online().ready) return askForKey(); setOnline(!chat.online); },
+  'key-use': async () => {
+    const box = $('.key'), oops = $('.online .oops'), b = $('button', box);
+    b.disabled = true; b.textContent = 'Checking'; oops.hidden = true;
+    try { await mac('key-use', { key: $('input', box).value }); await openWebSettings(); if (wantsOnline) { wantsOnline = false; $('.settings').close(); setOnline(true); toast('Online is on. Your key works.'); } }
+    catch (e) { oops.textContent = e.message; oops.hidden = false; b.disabled = false; b.textContent = 'Use it'; }
+  },
+  'key-forget': async () => { await mac('key-forget'); if (chat.online) setOnline(false); openWebSettings(); },
   'folder-allow': async (b) => { library = await mac('folder-allow', { id: +b.dataset.id }); drawLibrary(); },
   open: (b) => open(b.dataset.id), delete: (b) => remove(b.dataset.id),
   attach: () => { picker.accept = ''; picker.click(); },
@@ -547,8 +581,8 @@ const DO = {
   'start-write': () => { input.value = 'Write an email to '; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); },
   folders: openFolders, 'folder-add': addFolder,
   'folder-remove': async (b) => { library = await mac('folder-remove', { id: +b.dataset.id }); drawLibrary(); },
-  'use-folders': () => { if (!library.list.length) return QUICK ? mac('open-folders') : openFolders(); settings.folders = !settings.folders; keep(); sync(); },
-  'start-find': () => { if (!library.list.length) return openFolders(); settings.folders = true; keep(); input.placeholder = 'What should I find? For example: my car insurance policy number'; sync(); input.focus(); },
+  'use-folders': () => { if (chat.online) return toast('Folder search works only on this device, so your files stay here. Turn Online off first.'); if (!library.list.length) return QUICK ? mac('open-folders') : openFolders(); settings.folders = !settings.folders; keep(); sync(); },
+  'start-find': () => { if (chat.online) setOnline(false); if (!library.list.length) return openFolders(); settings.folders = true; keep(); input.placeholder = 'What should I find? For example: my car insurance policy number'; sync(); input.focus(); },
   'open-file': (b) => mac('open-file', { id: +b.dataset.id }).catch((e) => toast(e.message || String(e))), reveal: (b) => mac('reveal', { id: +b.dataset.id }).catch((e) => toast(e.message || String(e))),
   think: () => { settings.think = !settings.think; keep(); sync(); },
   copy: (b) => { mac('copy', { text: chat.messages[b.dataset.i].text }); copied(b); },
@@ -595,7 +629,7 @@ const HB = {
   power({ low }) { lowPower = low; setLamp(lamp); },
   quiet() { talking = null; },
   async show({ id }) { index = JSON.parse(await mac('list')); await open(id); drawList(); },
-  took({ json }) { settings = { ...settings, ...JSON.parse(json) }; sys.tokens = undefined; look(); sync(); }, // changed in the other window
+  took({ json }) { settings = { ...settings, ...JSON.parse(json) }; look(); sync(); }, // changed in the other window
   async refresh() { index = JSON.parse(await mac('list')); drawList(); },
   ask({ text }) { reset(); input.value = `${text}\n\n`; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); },
   quickOpened() { if (!run && Date.now() - chat.at > 10 * 60000) reset(); input.focus(); fit(); },
@@ -628,12 +662,13 @@ const HB = {
     return JSON.stringify(out, null, 2);
   },
   async runCheck() { mac('checked', { json: await HB.check() }); },
-  engine({ state, why }) { setLamp(state); if (why) toast(why); if (state === 'waking') watch(); },
+  online: () => DO.online(),
+  engine({ state, why }) { if (chat.online) return; setLamp(state); if (why) toast(why); if (state === 'waking') watch(); },
 };
 window.HB = HB;
 
 (async () => {
-  look(); greet(); draw(); setLamp('waking'); watch();
+  look(); greet(); draw(); setLamp('waking'); if (Web) { turned(); addEventListener('online', watch); addEventListener('offline', watch); } else watch();
   if (!QUICK) { index = JSON.parse(await mac('list')); drawList(); }
   await (firstLook = getLibrary());
   grow(); input.focus();

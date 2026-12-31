@@ -44,7 +44,7 @@ const Folders = (() => {
     const score = new Map(), row = new Map();
     for (const [list, weight] of [[a, 1], [b, 0.8]]) list.forEach((r, i) => { row.set(r.row, r); score.set(r.row, (score.get(r.row) || 0) + weight / (10 + i)); });
     const files = new Map();
-    let left = Ai.LIMITS.passages;
+    let left = Ai.limits().passages;
     for (const [k] of [...score].sort((x, y) => y[1] - x[1])) {
       const r = row.get(k), cost = Math.ceil(r.text.length / 2.8) + 20, file = files.get(r.id);
       if (seen.has(k) || !r.text.trim() || file?.parts.length >= 4 || (!file && files.size >= 8)) continue;

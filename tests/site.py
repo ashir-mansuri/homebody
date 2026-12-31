@@ -1,5 +1,5 @@
 """Serves the web app like GitHub Pages does (no special headers), and hands out a small real AI in place of the download."""
-import http.server, os, pathlib, re, ssl, subprocess, tempfile, threading
+import http.server, json, os, pathlib, re, ssl, subprocess, tempfile, threading
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODEL = pathlib.Path(os.environ.get('HOMEBODY_TEST_MODEL', ROOT / 'build/test-model.gguf'))
 
@@ -35,6 +35,31 @@ class Hub(http.server.BaseHTTPRequestHandler):
                     d = f.read(min(1 << 20, left)); left -= len(d); self.wfile.write(d)
                     if Hub.slow and a > 0: threading.Event().wait(Hub.slow)
             except (BrokenPipeError, ConnectionResetError): pass
+
+class Cloud(http.server.BaseHTTPRequestHandler):
+    """Google Gemini and Groq, as far as the web app can tell"""
+    asked, used_up, down = [], set(), False
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def send(self, status, body, kind='application/json'):
+        body = body.encode(); self.send_response(status); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(body))); self.send_header('Access-Control-Allow-Origin', self.headers.get('Origin', '')); self.end_headers(); self.wfile.write(body)
+    def do_OPTIONS(self):
+        wanted = set(self.headers.get('Access-Control-Request-Headers', '').lower().split(','))
+        self.send_response(200 if wanted <= {'authorization', 'content-type'} else 403); self.send_header('Content-Length', '0')
+        for k in ('Origin', 'Headers', 'Methods'): self.send_header(f'Access-Control-Allow-{k}', {'Origin': self.headers.get('Origin', ''), 'Headers': 'authorization, content-type', 'Methods': 'GET, POST'}[k])
+        self.end_headers()
+    def good(self):
+        if self.headers.get('Authorization') == 'Bearer ' + 'k' * 39: return True
+        self.send(400, json.dumps([{'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.'}}]))
+    def do_GET(self):
+        if self.good(): self.send(200, json.dumps({'data': [{'id': i} for i in (['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'whisper-large-v3'] if 'groq' in self.headers['Host'] else ['models/gemini-3.8-flash', 'models/gemini-3.6-flash', 'models/gemini-3.8-flash-tts', 'models/gemini-3.5-flash-lite', 'models/gemini-3.1-flash-lite', 'models/gemini-4-argon'])]}))
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if not self.good(): return
+        Cloud.asked.append({**body, 'host': self.headers['Host']})
+        if body['model'] in Cloud.used_up: return self.send(429, json.dumps([{'error': {'code': 429, 'message': 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier'}}]))
+        words = ['Tea ', 'is a ', 'warm drink. ', 'ચા ', 'સરસ છે.']
+        self.send(200, ''.join(f'data: {json.dumps({"choices": [{"index": 0, "delta": {"content": w}, "finish_reason": None}]}, ensure_ascii=False)}\n\n' for w in words) + 'data: ' + json.dumps({'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]}) + '\n\ndata: [DONE]\n\n', 'text/event-stream')
 
 def serve(handler, name=None):
     s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler); s.daemon_threads = True; s.handle_error = lambda *a: None  # a browser that hangs up is not an error

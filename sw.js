@@ -1,7 +1,7 @@
 // Keeps a copy of the page on this device, so Homebody opens without internet.
 // The AI itself is not kept here: site/site.js looks after that download.
 const SHELF = 'homebody-1';
-const PAGE = ['./', 'manifest.webmanifest', 'web/style.css', 'site/site.css', 'site/site.js', 'site/library.js', 'site/search.js',
+const PAGE = ['./', 'manifest.webmanifest', 'web/style.css', 'site/site.css', 'site/site.js', 'site/library.js', 'site/online.js', 'site/search.js',
   'web/icons.js', 'web/read.js', 'web/md.js', 'web/ai.js', 'web/folders.js', 'web/app.js',
   'site/icon-192.png', 'site/icon-180.png', 'site/lib/wllama.js', 'site/lib/sqlite3.mjs', 'site/lib/sqlite3.wasm', 'site/lib/pdf.mjs', 'site/lib/pdf.worker.mjs'];
 // Change this together with SHELF when a file in site/lib is replaced
