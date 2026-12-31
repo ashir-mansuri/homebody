@@ -81,6 +81,15 @@ function setLamp(s) {
   const st = $('.status');
   if (st && !hearing) st.innerHTML = s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : LAMP_TEXT[s];
 }
+// Right after the app opens, the engine does not answer at all yet. That is waking up too.
+async function awake(aborted = () => false) {
+  while (!aborted()) {
+    const s = await Ai.state();
+    if (s === 'awake' || s === 'asleep' || (s === 'off' && lamp === 'off')) return;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new DOMException('', 'AbortError');
+}
 let timer;
 async function watch() {
   clearTimeout(timer);
@@ -154,6 +163,8 @@ async function add(files) {
 }
 const jobs = new Map();
 
+const shorten = (s, n) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/, '')}…`);
+
 // ---------- asking ----------
 async function send({ text = input.value.trim(), bySpeech = false } = {}) {
   if (run || pending.some((p) => p.busy)) return;
@@ -164,7 +175,7 @@ async function send({ text = input.value.trim(), bySpeech = false } = {}) {
   pending = []; input.value = ''; hush();
   if (QUICK && chat.messages.length && Date.now() - chat.at > 30 * 60000) reset();
   chat.files.push(...files);
-  chat.title ||= text.replace(/\s+/g, ' ').slice(0, 60);
+  chat.title ||= shorten(text.replace(/\s+/g, ' '), 60);
   const q = { role: 'user', text, files: files.map((f) => f.name), images };
   chat.messages.push(q);
   spoken = bySpeech && settings.aloud;
@@ -208,11 +219,12 @@ async function answer(q, { wantAll = false } = {}) {
   const job = run = { abort: new AbortController(), chat: mine, msg: a, note: lamp === 'awake' ? '' : 'Waking up' };
   await save(mine);
   mine.messages.push(a);
-  const paint = () => { if (chat === mine && !job.frame) job.frame = requestAnimationFrame(() => { job.frame = 0; if (chat === mine) paintLast(); }); };
+  // Drawing stops while the window is on another desktop, so use a plain timer then
+  const paint = () => { if (chat !== mine || job.frame) return; const go = () => { job.frame = 0; if (chat === mine && run === job) paintLast(); }; job.frame = document.hidden ? setTimeout(go, 250) : requestAnimationFrame(go); };
   draw(); setLamp(lamp); toEnd(true);
   let sayFrom = 0;
   try {
-    while ((await Ai.state()) === 'waking') { if (job.abort.signal.aborted) throw new DOMException('', 'AbortError'); await new Promise((r) => setTimeout(r, 400)); }
+    await awake(() => job.abort.signal.aborted);
     if (q.sent === undefined) {
       let found;
       if (searching()) {
@@ -246,7 +258,6 @@ async function answer(q, { wantAll = false } = {}) {
     if (e.name === 'AbortError') a.stopped = true;
     else a.error = (await Ai.state()) === 'off' ? 'The AI engine stopped.' : e.message;
   }
-  if (job.frame) cancelAnimationFrame(job.frame);
   run = null; spoken = false; mine.at = Date.now();
   if (a.stopped && !a.text) mine.messages.pop();
   await save(mine);
@@ -448,7 +459,7 @@ function drawFolders() {
 async function openFolders() {
   const d = $('.folders');
   await getLibrary(); drawFolders();
-  d.onchange = async (e) => { settings.images = e.target.checked; await keep(); mac('look', { wait: 0 }); };
+  d.onchange = async (e) => { settings.images = e.target.checked; await keep(); mac('update-folders', { wait: 0 }); };
   d.onclick = (e) => { if (e.target === d) d.close(); };
   if (!d.open) d.showModal();
 }
@@ -573,11 +584,11 @@ const HB = {
       thinking: () => Ai.ask({ think: true, max: 200, messages: [{ role: 'user', content: 'A shirt costs 800 after a 20% discount. What was the full price? Give the number only.' }] }),
       speed: () => say([{ role: 'user', content: 'Explain in about 120 words how a bill of lading works.' }], 220),
     };
-    while ((await Ai.state()) === 'waking') await new Promise((r) => setTimeout(r, 400));
+    await awake();
     for (const [k, f] of Object.entries(tests)) { const t = performance.now(); try { const r = await f(); out[k] = { said: r.text.trim().slice(0, 400), seconds: +((performance.now() - t) / 1000).toFixed(1), perSecond: +(r.speed || 0).toFixed(1) }; } catch (e) { out[k] = { error: e.message }; } }
     // The installer puts a few sample papers in a test folder
     try {
-      await mac('look', { wait: 30 }); const t = performance.now(), question = 'What is my car insurance policy number?';
+      await mac('update-folders', { wait: 30 }); const t = performance.now(), question = 'What is my car insurance policy number?';
       const f = await Folders.find({ question, before: [{ role: 'system', content: sys() }], seen: new Set() });
       const r = await say([{ role: 'system', content: sys() }, { role: 'user', content: `${f.text}\n\n---\n\n${question}` }], 80);
       out.folders = { said: r.text.trim(), words: f.hits.words, files: f.hits.files.map((x) => x.name), searched: f.hits.count, seconds: +((performance.now() - t) / 1000).toFixed(1) };

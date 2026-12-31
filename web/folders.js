@@ -31,7 +31,7 @@ const Folders = (() => {
     const words = own(question);
     if (!words.length) return null;
     const extra = await more(question, before, signal);
-    const state = await mac('look', { wait: 2.5 }); // takes in files saved a moment ago
+    const state = await mac('update-folders', { wait: 2.5 }); // takes in files saved a moment ago
     const [a, b, all] = await Promise.all([mac('find', { words, limit: 40 }), extra.length ? mac('find', { words: extra, limit: 40 }) : [], mac('files-with-all', { words })]);
 
     // Join both lists: a passage high in either one is good, and high in both is best

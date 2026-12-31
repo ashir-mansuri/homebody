@@ -107,6 +107,19 @@ class Chat(unittest.TestCase):
         self.e.health = 200; idle(self.pg); self.assertIn('Fine.', self.pg.inner_text('.ai'))
         self.pg.evaluate("HB.engine({ state: 'off', why: 'Gone' })"); self.pg.click('text=Start it again'); self.pg.wait_for_timeout(50); self.assertEqual(len(self.mac.ops('restart')), 1)
 
+    def test_question_before_the_engine_answers_at_all(self):
+        # The first moment after opening: nothing is listening yet
+        down = {'on': True}; self.pg.route('**/health', lambda r: r.abort() if down['on'] else r.continue_()); self.pg.reload(); self.pg.wait_for_selector('body[data-lamp=waking]')
+        self.ask('Very early question', wait=False); self.pg.wait_for_timeout(900); self.assertEqual(len(self.e.requests), 0); self.assertNotIn('stopped', self.pg.inner_text('.ai'))
+        down['on'] = False; idle(self.pg); self.assertIn('Fine.', self.pg.inner_text('.ai')); self.pg.errors.clear()
+
+    def test_answer_appears_while_the_window_is_hidden(self):
+        self.pg.evaluate("() => { Object.defineProperty(document, 'hidden', { get: () => true }); window.requestAnimationFrame = () => 1; }")
+        self.e.pace = 0.05; self.e.reply = lambda b, t: {'text': 'word ' * 60}; self.ask('Hidden', wait=False); self.pg.wait_for_timeout(1200); self.assertIn('word word', self.pg.inner_text('.ai')); idle(self.pg)
+
+    def test_long_title_ends_at_a_word(self):
+        self.ask('What is 17 + 25? Then explain in about 80 words how a bill of lading works.'); self.assertEqual(self.pg.inner_text('header h1'), 'What is 17 + 25? Then explain in about 80 words how a bill…')
+
     def test_settings(self):
         self.pg.click('text=Settings'); self.pg.fill('.settings textarea', 'I work in purchasing.'); self.pg.select_option('[name=look]', 'day'); self.assertEqual(self.pg.get_attribute('html', 'data-look'), 'day')
         self.pg.select_option('[name=shortcut]', 'cmd+shift+space'); self.pg.wait_for_selector('.toast'); self.pg.keyboard.press('Escape'); self.ask('Hello'); self.assertIn('I work in purchasing.', self.e.requests[-1]['messages'][0]['content'])

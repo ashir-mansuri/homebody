@@ -78,7 +78,7 @@ final class Librarian {
             try await Task.detached { try index.remove(folder: id) }.value
             if looking { page.tell("look") }
             return try state()
-        case "look":
+        case "update-folders":
             look()
             let limit = Date().addingTimeInterval((body["wait"] as? NSNumber)?.doubleValue ?? 0)
             while looking && Date() < limit { try await Task.sleep(nanoseconds: 40_000_000) }

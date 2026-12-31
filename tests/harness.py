@@ -40,7 +40,7 @@ class Mac:
         if op == 'ocr': return 'Boarding pass Mumbai to Toronto seat 14C' if 'id' in m else ''
         if op == 'folder-add': self.ask_index(op=op, path=str(self.next_folder))
         if op == 'folder-remove': self.ask_index(op=op, id=m['id'])
-        if op in ('folders', 'folder-add', 'folder-remove', 'look'): return {**self.ask_index(op='folders'), 'done': self.done, 'of': self.of}
+        if op in ('folders', 'folder-add', 'folder-remove', 'update-folders'): return {**self.ask_index(op='folders'), 'done': self.done, 'of': self.of}
         if op == 'scan':
             todo = self.ask_index(op=op, images=bool((self.settings or {}).get('images'))); self.of = self.done + len(todo); return todo
         if op == 'bytes': return base64.b64encode(pathlib.Path(self.ask_index(op='path', id=m['id'])).read_bytes()).decode()
@@ -60,12 +60,12 @@ def session(p, port, key='testkey', mode='main', size=(1080, 760), context=8192,
     pg.on('pageerror', lambda e: pg.errors.append(str(e)))
     pg.on('console', lambda m: pg.errors.append(m.text) if m.type == 'error' else None)
     pg.expose_function('__mac', mac)
-    # Like Librarian.swift: "look" starts the reading page, and waits for it a little
+    # Like Librarian.swift: "update-folders" starts the reading page, and waits for it a little
     pg.add_init_script('''const line = new BroadcastChannel('look');
         line.addEventListener('message', (e) => { if (e.data === 'done') window.HB?.library?.({ done: 0, of: 0 }); });
         const look = (wait) => new Promise((ok) => { const t = setTimeout(ok, wait * 1000); line.addEventListener('message', (e) => { if (e.data === 'done') { clearTimeout(t); ok(); } }); line.postMessage('look'); });
         window.webkit = { messageHandlers: { mac: { postMessage: async (m) => {
-          if (m.op === 'look' && window.__reader) await look(m.wait);
+          if (m.op === 'update-folders' && window.__reader) await look(m.wait);
           const r = await window.__mac(JSON.stringify(m)); if (m.op.startsWith('folder-') && window.__reader) line.postMessage('look'); return r; } } } };''')
     boot = {'port': port, 'key': key, 'mode': mode, 'name': 'Ashir', 'context': context, 'settings': {'look': look}, **boot}
     pg.route(f'http://127.0.0.1:{port}/', lambda r: r.fulfill(content_type='text/html', body=build(boot)))
