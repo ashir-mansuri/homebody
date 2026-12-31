@@ -15,7 +15,7 @@ fi
 caffeinate -i -w $$ &
 
 echo "Step 1 of 3: building the app"
-until ./scripts/build.sh; do
+until bash scripts/build.sh; do
   echo
   echo "The build stopped on the error above. It is saved in build/install.log."
   echo "Leave this window open and it tries again when the code changes, or close it to stop."
@@ -26,7 +26,7 @@ done
 
 echo
 echo "Step 2 of 3: getting the AI (6.6 GB, once only)"
-./scripts/get-ai.sh || stop "The AI is not complete yet."
+bash scripts/get-ai.sh || stop "The AI is not complete yet."
 
 echo
 echo "Step 3 of 3: testing it, offline, for about a minute"

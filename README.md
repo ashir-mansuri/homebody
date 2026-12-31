@@ -20,10 +20,12 @@ You need a Mac with an Apple chip, 16 GB of memory, macOS 14 or newer, and about
 ```bash
 git clone https://github.com/ashir-mansuri/homebody.git
 cd homebody
-"./Install Homebody.command"
+bash "Install Homebody.command"
 ```
 
 The first time, this downloads the AI (6.6 GB). If the download stops, run it again and it carries on. To update, run `git pull` and install again.
+
+Homebody is a Mac app, not a website, so it cannot run on GitHub Pages. The AI needs your Mac's own chip and memory.
 
 ## Is it really offline?
 
@@ -63,7 +65,7 @@ To run the tests, install Google Chrome and Poppler, then:
 
 ```bash
 pip install playwright pillow openpyxl python-docx python-pptx reportlab
-./scripts/test.sh
+bash scripts/test.sh
 ```
 
 ## Remove it
