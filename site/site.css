@@ -1,0 +1,81 @@
+/* What a browser and a phone need on top of web/style.css */
+#waiting, noscript p { position: fixed; inset: 0; display: grid; place-items: center; color: var(--ink-3); padding: 30px; text-align: center; max-width: 520px; margin: auto; }
+.web .side { padding-top: 14px; }
+.web #app:not(.quick) { height: 100dvh; }
+.web button, .web summary, .web label { cursor: pointer; }
+.no-mic [data-do=mic] { display: none; }
+main > header .menu { right: auto; left: 10px; display: none; }
+.scrim { display: none; }
+.allow { background: var(--ink); color: var(--wall); border-radius: 9px; padding: 5px 13px; font-weight: 550; flex: none; }
+
+/* ---------- getting the AI ---------- */
+.getting .home { overflow-y: auto; }
+.getting .starts, .getting .dock, .getting .spill { display: none; }
+.web.getting .home { justify-content: safe center; }
+.web.getting .home h2 { margin-top: 0; }
+.get { width: 100%; max-width: 480px; margin-top: 10px; text-align: center; color: var(--ink-2); }
+.get .first { margin-top: 12px; padding: 11px 15px; border-radius: 12px; background: var(--raise); color: var(--ink); font-size: 14px; line-height: 1.45; text-align: left; }
+.get fieldset { border: 0; padding: 0; margin: 20px 0 16px; text-align: left; }
+.get label { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--line); }
+.get label > span { flex: 1; }
+.get label > small { font-variant-numeric: tabular-nums; padding-top: 3px; white-space: nowrap; }
+.get b { font-weight: 600; color: var(--ink); }
+.get em { font-style: normal; font-size: 12.5px; color: var(--lamp); margin-left: 9px; }
+[data-look=day] .get em { color: #9a5c00; }
+.get small { display: block; font-size: 13.5px; line-height: 1.4; }
+.get input { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-3); margin: 2px 0 0; flex: none; }
+.get input:checked { box-shadow: inset 0 0 0 6px var(--lamp); }
+.get fieldset:disabled label:not(:has(:checked)) { opacity: .4; }
+.get .go { background: var(--lamp); color: var(--lamp-ink); font-weight: 600; border-radius: 14px; height: 46px; padding: 0 26px; }
+[data-look=day] .get .go { background: var(--ink); color: var(--wall); }
+.get .go:hover { filter: brightness(1.07); }
+.get .go:active { transform: scale(.98); }
+.get progress { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--raise-2); }
+.get progress::-moz-progress-bar { background: var(--lamp); }
+.get .load p { font-size: 14px; padding: 9px 0 5px; font-variant-numeric: tabular-nums; }
+.get .load button { padding: 5px 14px; border-radius: 9px; font-weight: 550; color: var(--ink); }
+.get .load button:hover { background: var(--raise); }
+.get .oops { padding-top: 12px; }
+.get .back { display: block; margin: 14px auto 0; color: var(--ink-2); padding: 4px 10px; border-radius: 8px; }
+.get .back:hover { color: var(--ink); background: var(--raise); }
+
+.brains { border-top: 1px solid var(--line); padding: 13px 0 8px; }
+.brains h3 { font-size: 15px; font-weight: 400; }
+.brain { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.brain > span { flex: 1; }
+.brain b { font-weight: 550; }
+.brain > small { color: var(--lamp); }
+[data-look=day] .brain > small { color: #9a5c00; }
+.brain > button:not(.ghost) { background: var(--raise-2); border-radius: 9px; padding: 5px 13px; font-size: 14px; white-space: nowrap; flex: none; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 720px) {
+  .web .side { display: flex; position: fixed; inset: 0 auto 0 0; width: min(310px, 84vw); z-index: 12; transform: translateX(-102%); visibility: hidden; transition: transform .28s cubic-bezier(.3, .8, .3, 1), visibility 0s .28s; padding: calc(14px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom)); }
+  .web.side-open .side { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.3, .8, .3, 1); }
+  .web .scrim { display: block; position: fixed; inset: 0; background: rgb(0 0 0 / .55); z-index: 11; opacity: 0; pointer-events: none; transition: opacity .28s; }
+  .web.side-open .scrim { opacity: 1; pointer-events: auto; }
+  .web main > header .menu { display: grid; }
+  .web #app:not(.quick) main > header { height: calc(48px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+  .web main > header .ghost { top: calc(4px + env(safe-area-inset-top)); width: 40px; height: 40px; }
+  .web .row, .web .chat > button:first-child { height: 44px; }
+  .web .thread { padding: 8px 16px 24px; }
+  .web .home { padding: 0 16px 20px; }
+  .web .dock { padding: 0 10px calc(4px + env(safe-area-inset-bottom)); }
+  .web .composer textarea, .web .find input, .web .settings textarea, .web .settings select { font-size: 16px; }
+  .web .tools button { height: 40px; min-width: 40px; }
+  .web .pill i { display: none; }
+  .web .pill span { display: inline-block; }
+  .web .pill span::first-letter { text-transform: uppercase; }
+  .web .starts button { height: 42px; }
+  .web .toasts { width: calc(100vw - 24px); bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .web .toast { justify-content: space-between; }
+  .web dialog { max-width: 100vw; width: 100vw; margin: auto 0 0; border-radius: 20px 20px 0 0; max-height: 90dvh; }
+  .web .settings form { padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
+  .web .status { padding-top: 7px; }
+}
+@media (hover: none) {
+  .web .acts, .web .chat .bin { opacity: 1; }
+  .web .you .acts { position: static; margin-top: -4px; }
+  .web .chat .bin { width: 40px; height: 40px; }
+}
+@media (max-height: 760px) and (max-width: 720px) { .web .scene { transform: scale(.7); transform-origin: 50% 100%; margin-bottom: 0; } .web .home h2 { margin-top: -20px; } }

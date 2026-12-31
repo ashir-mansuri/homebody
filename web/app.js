@@ -13,6 +13,7 @@ let chat = fresh();
 let pending = [];           // files and images waiting in the composer
 let run = null;             // the answer being written: { abort, chat, msg }
 let library = { list: [], read: 0, done: 0, of: 0 }; // the folders Homebody may search
+let firstLook;              // done when the folders are known, just after the start
 let lamp = 'waking';
 let hearing = false, spoken = false, talking = null;
 
@@ -26,8 +27,8 @@ const COMPOSER = `
     <textarea rows="1" aria-label="Your question" placeholder="${QUICK ? 'Ask Homebody' : 'Ask, or drop a file here'}"></textarea>
     <div class="tools">
       <button type="button" data-do="attach" title="Add a file or image" aria-label="Add a file or image">${icon('plus')}</button>
-      <button type="button" class="pill" data-do="use-folders" aria-pressed="false" title="Search your folders for each question">${icon('folder')}<span>My folders</span></button>
-      <button type="button" class="pill" data-do="think" aria-pressed="false" title="Slower, but better for hard questions">${icon('think')}<span>Think longer</span></button>
+      <button type="button" class="pill" data-do="use-folders" aria-pressed="false" title="Search your folders for each question">${icon('folder')}<span><i>My </i>folders</span></button>
+      <button type="button" class="pill" data-do="think" aria-pressed="false" title="Slower, but better for hard questions">${icon('think')}<span>Think<i> longer</i></span></button>
       <span class="gap"></span>
       <button type="button" data-do="mic" title="Talk (⌘D)" aria-label="Talk">${icon('mic')}</button>
       <button type="submit" class="send" aria-label="Send">${icon('send')}</button>
@@ -50,7 +51,7 @@ $('#app').outerHTML = QUICK ? `
       <button class="row foot" data-do="settings">${icon('gear')}<span>Settings</span></button>
     </nav>
     <main>
-      <header><h1></h1><button data-do="export" class="ghost" title="Save this chat as a file" aria-label="Save this chat as a file" hidden>${icon('save')}</button></header>
+      <header>${Web ? `<button data-do="side" class="ghost menu" title="Chats" aria-label="Chats">${icon('menu')}</button>` : ''}<h1></h1><button data-do="export" class="ghost" title="Save this chat as a file" aria-label="Save this chat as a file" hidden>${icon('save')}</button></header>
       <div class="scroll"><div class="thread"></div></div>
       <section class="home">
         <div class="scene" aria-hidden="true"><div class="window">${panes}</div><svg class="spill" viewBox="0 0 300 120"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity="1"/><stop offset="1" stop-opacity="0"/></linearGradient><filter id="soft" x="-5%" width="110%"><feGaussianBlur stdDeviation="1.3"/></filter></defs><path d="M146.0 2L69.1 2L51.5 42L145.1 42zM154.0 2L230.9 2L248.5 42L154.9 42zM144.9 50L48.0 50L20.7 112L143.5 112zM155.1 50L252.0 50L279.3 112L156.5 112z" fill="url(#fade)" filter="url(#soft)"/></svg></div>
@@ -65,7 +66,7 @@ $('#app').outerHTML = QUICK ? `
       </section>
       <div class="dock"><button class="latest" data-do="latest" aria-label="Go to the latest message" hidden>${icon('down')}</button>${COMPOSER}<p class="status" role="status"></p></div>
     </main>
-    <div class="drop" hidden><p>Drop to add</p></div>
+    ${Web ? '<div class="scrim" data-do="side"></div>' : ''}<div class="drop" hidden><p>Drop to add</p></div>
     <div class="toasts" role="status"></div>
     <dialog class="settings"></dialog>
     <dialog class="settings folders"></dialog>
@@ -75,12 +76,12 @@ const input = $('textarea'), form = $('.composer'), picker = $('input[type=file]
 
 // ---------- the lamp: one light that shows what the AI is doing ----------
 let lowPower = !!window.BOOT.lowPower;
-const LAMP_TEXT = { waking: 'Waking up the AI', awake: 'Runs on this Mac. Nothing you type leaves it.', asleep: 'Resting to free up memory. It wakes when you ask.', off: 'The AI has stopped.' };
+const LAMP_TEXT = { waking: 'Waking up the AI', awake: `Runs on ${HERE}. Nothing you type leaves it.`, asleep: 'Resting to free up memory. It wakes when you ask.', off: 'The AI has stopped.', none: 'Get the AI to start. It downloads once.' };
 function setLamp(s) {
   lamp = s;
   document.body.dataset.lamp = run ? 'busy' : s;
   const st = $('.status');
-  if (st && !hearing) st.innerHTML = s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : s === 'awake' && lowPower ? 'Low Power Mode is on, so answers are slower.' : LAMP_TEXT[s];
+  if (st && !hearing) st.innerHTML = s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : s === 'awake' && lowPower ? 'Low Power Mode is on, so answers are slower.' : s === 'awake' && Web?.slow() ? Web.slow() : LAMP_TEXT[s];
 }
 // Right after the app opens, the engine does not answer at all yet. That is waking up too.
 async function awake(aborted = () => false) {
@@ -135,7 +136,7 @@ async function addImage(file) {
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
     p.url = c.toDataURL('image/jpeg', 0.88);
     // The Mac's own text reader helps with small print
-    p.text = (await mac('ocr', { data: await base64(file) }).catch(() => '')) || '';
+    p.text = Web ? '' : (await mac('ocr', { data: await base64(file) }).catch(() => '')) || '';
     p.busy = '';
   } catch { drop(p, 'This image could not be opened.'); }
   finally { URL.revokeObjectURL(src); }
@@ -152,7 +153,7 @@ async function add(files) {
     try {
       p.file = await Read.file(f, async (native) => {
         p.job = newId(); jobs.set(p.job, (t) => { p.busy = t; sync(); });
-        try { return await mac('read', { job: p.job, kind, data: await base64(native) }); } finally { jobs.delete(p.job); }
+        try { return await mac('read', { job: p.job, kind, ...(Web ? { file: native } : { data: await base64(native) }) }); } finally { jobs.delete(p.job); }
       });
       // Two files with one name need telling apart
       for (let n = 2, name = f.name; chat.files.some((c) => c.name === p.file.name) || pending.some((q) => q !== p && q.file?.name === p.file.name); n++) p.file.name = p.name = `${name} (${n})`;
@@ -169,6 +170,7 @@ const shorten = (s, n) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$
 // ---------- asking ----------
 async function send({ text = input.value.trim(), bySpeech = false } = {}) {
   if (run || pending.some((p) => p.busy)) return;
+  if (lamp === 'none') { toast('Download the AI first. It takes a few minutes, once.'); return; }
   const files = pending.filter((p) => p.file).map((p) => p.file), images = pending.filter((p) => p.url).map(({ name, url, text }) => ({ name, url, text }));
   if (!text && !files.length && !images.length) return;
   text ||= files.length ? `Summarise ${files.length > 1 ? 'these files' : 'this file'}: what it is, the main points, and anything I need to do.` : 'What does this show?';
@@ -190,7 +192,7 @@ function seenFiles(chat) {
   return seen;
 }
 const content = (m) => (m.role === 'assistant' ? m.text : m.images?.length
-  ? [...m.images.map((i) => ({ type: 'image_url', image_url: { url: i.url } })), { type: 'text', text: `${m.images.filter((i) => i.text?.length > 40).map((i) => `Text found in the image by the Mac's text reader (it can contain mistakes):\n${i.text.slice(0, 3000)}\n\n`).join('')}${m.sent ?? m.text}` }]
+  ? [...m.images.map((i) => ({ type: 'image_url', image_url: { url: i.url } })), { type: 'text', text: `${m.images.filter((i) => i.text?.length > 40).map((i) => `Text found in the image by the text reader (it can contain mistakes):\n${i.text.slice(0, 3000)}\n\n`).join('')}${m.sent ?? m.text}` }]
   : m.sent ?? m.text);
 
 async function trim(chat) {
@@ -228,6 +230,7 @@ async function answer(q, { wantAll = false } = {}) {
     await awake(() => job.abort.signal.aborted);
     if (q.sent === undefined) {
       let found;
+      if (settings.folders) await firstLook;
       if (searching()) {
         job.note = 'Searching your folders'; paint();
         found = await Folders.find({ question: q.text, before: [{ role: 'system', content: sys() }, ...history(mine, -2)], seen: seenPassages(mine), signal: job.abort.signal });
@@ -327,12 +330,12 @@ function hitList(hits, answer) {
   const numbers = (answer.match(/[\p{L}\p{N}]+(?:[-./,:][\p{L}\p{N}]+)*/gu) || []).filter((w) => w.length > 1 && /\d/.test(w));
   const marks = [...new Set([...numbers, ...hits.words])].sort((a, b) => b.length - a.length).map((w) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const mark = (t) => (marks.length ? esc(t).replace(new RegExp(`(?<![\\p{L}\\p{N}&#])(${marks.join('|')})`, 'giu'), '<mark>$1</mark>') : esc(t));
-  const buttons = (f) => `<button data-do="open-file" data-id="${f.id}">Open</button><button data-do="reveal" data-id="${f.id}">Show in Finder</button>`;
-  const place = (f) => [spots(f.parts || []), `in ${f.where}`].filter(Boolean).join(', ');
+  const buttons = (f) => `<button data-do="open-file" data-id="${f.id}">Open</button>${Web ? '' : `<button data-do="reveal" data-id="${f.id}">Show in Finder</button>`}`;
+  const place = (f) => [spots(f.parts || []), f.where && `in ${f.where}`].filter(Boolean).join(', ');
   const box = el(`<section class="found">
     <p>${hits.files.length ? `Searched ${hits.count.toLocaleString('en-US')} files and found:` : `Searched ${hits.count.toLocaleString('en-US')} files. Nothing new matched.`}${hits.waiting > 0 ? ` ${hits.waiting.toLocaleString('en-US')} more are still being read.` : ''}</p>
     ${rows.map((f, k) => `<details class="hit"${k >= main ? ' hidden' : ''}><summary>${icon('file')}<span><b>${esc(f.name)}</b> ${esc(place(f))}</span>${buttons(f)}</summary><div class="text">${f.parts.map((p) => `${p.at ? `<i>${esc(p.at)}</i>` : ''}<p>${mark(p.text)}</p>`).join('')}</div></details>`).join('')}
-    ${others.length ? `<div class="others" hidden>${others.map((f) => `<div class="hit"><span class="plain">${icon('file')}<span><b>${esc(f.name)}</b> in ${esc(f.where)}</span>${buttons(f)}</span></div>`).join('')}</div>` : ''}
+    ${others.length ? `<div class="others" hidden>${others.map((f) => `<div class="hit"><span class="plain">${icon('file')}<span><b>${esc(f.name)}</b> ${esc(place(f))}</span>${buttons(f)}</span></div>`).join('')}</div>` : ''}
     ${rows.length > main || others.length ? `<button class="more">Show ${rows.length - main + others.length} more ${rows.length - main + others.length === 1 ? 'file' : 'files'}</button>` : ''}
   </section>`);
   const more = $('.more', box);
@@ -414,7 +417,7 @@ async function listen() {
   if (hearing) return mac('listen-stop');
   if (run) return;
   hush();
-  try { await mac('listen', { lang: settings.voice }); hearing = true; input.value = ''; input.placeholder = 'Listening. Pause when you finish.'; const s = $('.status'); if (s) s.textContent = 'Your speech is turned into text on this Mac.'; sync(); }
+  try { await mac('listen', { lang: settings.voice }); hearing = true; input.value = ''; input.placeholder = 'Listening. Pause when you finish.'; const s = $('.status'); if (s) s.textContent = `Your speech is turned into text on ${HERE}.`; sync(); }
   catch (e) { toast(e.message || String(e)); }
 }
 function endListening() { hearing = false; input.placeholder = QUICK ? 'Ask Homebody' : 'Ask, or drop a file here'; document.body.style.removeProperty('--level'); setLamp(lamp); sync(); }
@@ -446,12 +449,12 @@ function drawFolders() {
   d.innerHTML = `<form method="dialog">
     <header><h2 tabindex="-1" autofocus>Folders</h2><button class="ghost" aria-label="Close">${icon('x')}</button></header>
     <p class="lead">Choose folders, and Homebody can find one fact among all the files in them.</p>
-    ${library.list.map((f) => `<div class="folder">${icon('folder')}<span><b>${esc(f.name)}</b> in ${esc(f.where)}<small>${f.missing ? 'This folder is not here now. It may be on a disk that is not connected.' : f.waiting ? `${n(f.read)} files read, ${n(f.waiting)} to go` : `${n(f.read)} ${f.read === 1 ? 'file' : 'files'} read`}</small></span><button type="button" class="ghost" data-do="folder-remove" data-id="${f.id}" title="Stop searching this folder" aria-label="Stop searching ${esc(f.name)}">${icon('bin')}</button></div>`).join('')}
+    ${library.list.map((f) => `<div class="folder">${icon('folder')}<span><b>${esc(f.name)}</b>${f.where ? ` in ${esc(f.where)}` : ''}<small>${f.ask ? `${n(f.read)} files read. To see new files, your browser needs your OK again.` : f.missing ? 'This folder is not here now. It may be on a disk that is not connected.' : f.waiting ? `${n(f.read)} files read, ${n(f.waiting)} to go` : `${n(f.read)} ${f.read === 1 ? 'file' : 'files'} read${f.fixed ? ` on ${esc(f.fixed)}. Add it again to take in changes.` : ''}`}</small></span>${f.ask ? `<button type="button" class="allow" data-do="folder-allow" data-id="${f.id}">Allow</button>` : ''}<button type="button" class="ghost" data-do="folder-remove" data-id="${f.id}" title="Stop searching this folder" aria-label="Stop searching ${esc(f.name)}">${icon('bin')}</button></div>`).join('')}
     ${busy ? `<p class="busy"><progress max="${library.of}" value="${library.done}"></progress><span>Reading ${n(library.done)} of ${n(library.of)}. You can use Homebody meanwhile.</span></p>` : ''}
     <button type="button" class="add" data-do="folder-add">${icon('plus')}Add a folder</button>
-    <label><span>Read text in images too<small>For photos and scans saved as pictures. Slower the first time.</small></span><input type="checkbox" role="switch" name="images"${settings.images ? ' checked' : ''}></label>
+    ${Web ? '' : `<label><span>Read text in images too<small>For photos and scans saved as pictures. Slower the first time.</small></span><input type="checkbox" role="switch" name="images"${settings.images ? ' checked' : ''}></label>`}
     ${skipped ? `<details${open ? ' open' : ''}><summary>${n(skipped)} ${skipped === 1 ? 'file' : 'files'} could not be read</summary><ul></ul></details>` : ''}
-    <div class="facts"><p>To search fast, Homebody keeps a copy of the text on this Mac. Removing a folder deletes that copy, not your files. Files that are only in iCloud are left out until you download them.</p></div>
+    <div class="facts"><p>To search fast, Homebody keeps a copy of the text on ${HERE}. Removing a folder deletes that copy, not your files.${Web ? ' It reads PDF, Word, Excel, PowerPoint, CSV and text files.' : ' Files that are only in iCloud are left out until you download them.'}</p></div>
   </form>`;
   const more = $('details', d);
   const fill = async () => { if (more.open) $('ul', more).innerHTML = (await mac('skipped')).map((f) => `<li><b>${esc(f.name)}</b> ${esc(f.note)}</li>`).join(''); };
@@ -473,6 +476,7 @@ async function addFolder() {
 
 const SHORTCUTS = { 'alt+shift+space': '⌥⇧ Space', 'ctrl+alt+space': '⌃⌥ Space', 'cmd+shift+space': '⇧⌘ Space', none: 'No shortcut' };
 async function openSettings() {
+  if (Web) return openWebSettings();
   const d = $('.settings'), info = await mac('info');
   const options = (list, now) => list.map(([v, t]) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`).join('');
   d.innerHTML = `<form method="dialog">
@@ -498,6 +502,26 @@ async function openSettings() {
   d.onclick = (e) => { if (e.target === d) d.close(); };
   d.showModal();
 }
+// In a browser there is no shortcut, login item or folder to show, but there are downloads to look after
+async function openWebSettings() {
+  const d = $('.settings'), info = await mac('info');
+  d.innerHTML = `<form method="dialog">
+    <header><h2 tabindex="-1" autofocus>Settings</h2><button class="ghost" aria-label="Close">${icon('x')}</button></header>
+    <label class="tall"><span>About you<small>Homebody keeps this in mind in every chat.</small></span><textarea name="about" rows="3" placeholder="My work, my languages, how I like answers">${esc(settings.about)}</textarea></label>
+    <label><span>Look</span><select name="look">${[['night', 'Night'], ['day', 'Day'], ['auto', 'Same as this device']].map(([v, t]) => `<option value="${v}"${v === settings.look ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${info.hears ? `<label><span>Read answers aloud when I talk</span><input type="checkbox" role="switch" name="aloud"${settings.aloud ? ' checked' : ''}></label>` : ''}
+    <div class="brains"><h3>AI</h3>${info.brains.map((b) => `<div class="brain${b.on ? ' on' : ''}"><span><b>${b.label}</b><small>${esc(b.about)}</small></span>${b.on ? '<small>In use</small>' : `<button type="button" data-do="brain" data-id="${b.id}">${b.here ? 'Use' : `Get, ${b.size}`}</button>`}${b.here ? `<button type="button" class="ghost" data-do="brain-delete" data-id="${b.id}" title="Delete this download" aria-label="Delete the ${b.label} AI">${icon('bin')}</button>` : ''}</div>`).join('')}</div>
+    <div class="facts"><p>Chats are saved in this browser, on this device only. Clearing the browser's data for this site deletes them, and the AI too.</p></div>
+  </form>`;
+  d.onchange = async (e) => {
+    const { name, type, checked, value } = e.target;
+    settings[name] = type === 'checkbox' ? checked : value; sys.tokens = undefined;
+    await keep();
+    if (name === 'look') look();
+  };
+  d.onclick = (e) => { if (e.target === d) d.close(); };
+  if (!d.open) d.showModal();
+}
 const keep = () => mac('settings', { json: JSON.stringify(settings) });
 const dark = matchMedia('(prefers-color-scheme: dark)');
 function look() { document.documentElement.dataset.look = settings.look === 'auto' ? (dark.matches ? 'night' : 'day') : settings.look; if (!QUICK) mac('look', { look: settings.look }); }
@@ -512,10 +536,13 @@ function greet() {
 // ---------- actions ----------
 const copied = (b) => { const old = b.innerHTML; b.innerHTML = b.dataset.do === 'copy-code' ? 'Copied' : icon('check'); setTimeout(() => { b.innerHTML = old; }, 1200); };
 const DO = {
-  new: reset, latest: () => toEnd(true), settings: openSettings, mic: listen,
+  new: reset, side: () => document.body.classList.toggle('side-open'), latest: () => toEnd(true), settings: openSettings, mic: listen,
+  brain: async (b) => { settings.brain = b.dataset.id; await keep(); mac('brain', { id: b.dataset.id }); },
+  'brain-delete': async (b) => { await mac('brain-delete', { id: b.dataset.id }); openWebSettings(); },
+  'folder-allow': async (b) => { library = await mac('folder-allow', { id: +b.dataset.id }); drawLibrary(); },
   open: (b) => open(b.dataset.id), delete: (b) => remove(b.dataset.id),
   attach: () => { picker.accept = ''; picker.click(); },
-  'start-file': () => { picker.accept = '.pdf,.docx,.doc,.xlsx,.csv,.pptx,.txt,.md,.rtf'; picker.click(); },
+  'start-file': () => { picker.accept = Web ? '.pdf,.docx,.xlsx,.csv,.pptx,.txt,.md' : '.pdf,.docx,.doc,.xlsx,.csv,.pptx,.txt,.md,.rtf'; picker.click(); },
   'start-image': () => { picker.accept = 'image/*'; picker.click(); },
   'start-write': () => { input.value = 'Write an email to '; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); },
   folders: openFolders, 'folder-add': addFolder,
@@ -533,7 +560,7 @@ const DO = {
   restart: async () => { setLamp('waking'); await mac('restart'); }, folder: () => mac('folder'),
   'open-main': async () => { await save(chat); mac('open-main', { id: chat.id }); reset(); },
 };
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; if (b.closest('summary')) e.preventDefault(); DO[b.dataset.do]?.(b); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; if (b.closest('summary')) e.preventDefault(); if (b.closest('.side') && b.dataset.do !== 'delete') document.body.classList.remove('side-open'); DO[b.dataset.do]?.(b); });
 form.addEventListener('submit', (e) => { e.preventDefault(); if (run) stop(); else send(); grow(); });
 form.addEventListener('pointerdown', (e) => { if (!e.target.closest('button, textarea, .chip')) { e.preventDefault(); input.focus(); } });
 input.addEventListener('input', grow);
@@ -608,7 +635,7 @@ window.HB = HB;
 (async () => {
   look(); greet(); draw(); setLamp('waking'); watch();
   if (!QUICK) { index = JSON.parse(await mac('list')); drawList(); }
-  await getLibrary();
+  await (firstLook = getLibrary());
   grow(); input.focus();
 })();
 })();

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" data-look="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<!-- The page may load its own files, and download the AI from Hugging Face. It can't connect to anything else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://huggingface.co https://*.huggingface.co https://*.hf.co; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Homebody</title>
+<meta name="description" content="An AI that never leaves home. It runs inside this page, on your own device, and works without internet.">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Homebody">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="site/icon-192.png">
+<link rel="apple-touch-icon" href="site/icon-180.png">
+<link rel="stylesheet" href="web/style.css">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<p id="waiting" role="status">Opening Homebody</p>
+<div id="app"></div>
+<noscript><p>Homebody needs JavaScript. Turn it on for this page, then load it again.</p></noscript>
+<script type="module" src="site/site.js"></script>
+</body>
+</html>

@@ -1,4 +1,6 @@
-// Talks to the AI engine on this Mac, and decides what fits in its memory.
+// Talks to the AI engine on this device, and decides what fits in its memory.
+const Web = window.WEB || null; // set by site/site.js when Homebody runs in a web browser instead of the Mac app
+const HERE = Web ? 'this device' : 'this Mac';
 const Ai = (() => {
   const { port, key } = window.BOOT;
   const url = (path) => `http://127.0.0.1:${port}${path}`;
@@ -9,54 +11,63 @@ const Ai = (() => {
     passages: Math.min(3000, Math.floor(CONTEXT * 0.4)), // passages picked from long files: enough to answer from, and still quick to read
     whole: Math.min(20000, Math.floor(CONTEXT * 0.6)), // a file up to this size can be read in one go
     part: Math.min(6000, Math.floor(CONTEXT * 0.4)), // bigger files are read in parts of this size
-    image: 1024,
+    image: window.BOOT.image || 1024,
   };
 
   const post = (path, body, signal) => fetch(url(path), { method: 'POST', headers, body: JSON.stringify(body), signal });
 
   async function count(text) {
+    if (Web) return Web.count(text);
     const r = await post('/tokenize', { content: text });
     if (!r.ok) throw new Error('The AI is not ready yet.');
     return (await r.json()).tokens.length;
   }
 
-  const system = (about) => `You are Homebody, a private assistant that runs entirely on this person's Mac, without the internet. Today is ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.
+  const system = (about) => `You are Homebody, a private assistant that runs entirely on this person's ${Web ? 'own device' : 'Mac'}, without the internet. Today is ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.
 - Reply in the language and script the person writes in. If they write Gujarati or Hindi in English letters, reply the same way.
 - Start with the answer. Use short, plain sentences. Add detail only when it helps or is asked for.
 - Use Markdown lists or tables only when they make the answer easier to read. Never use LaTeX.
 - You cannot look anything up. If a fact may have changed, or you are not sure, say so. Never invent sources, figures or quotes.
 - When text from files is given, answer from that text. Name the file, and the page, slide or rows. Copy names, numbers and dates exactly. If the answer is not in the text, say that you did not find it, and do not guess.
-- For tables, use the totals already worked out by the Mac. Do not add up long lists of rows yourself; say when a figure has not been worked out.${about?.trim() ? `\n\nAbout this person, in their own words:\n${about.trim()}` : ''}`;
+- For tables, use the totals already worked out by the app. Do not add up long lists of rows yourself; say when a figure has not been worked out.${about?.trim() ? `\n\nAbout this person, in their own words:\n${about.trim()}` : ''}`;
 
   // Close to the values recommended for Qwen3.5. presence_penalty is a little lower in plain mode, so that answers do not drift into another language.
   const style = (think) => (think
     ? { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 1.5, reasoning_budget_tokens: 2000 }
     : { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.0 });
 
-  // Streams one answer. on({ reading }), on({ thinking }), on({ text })
-  async function ask({ messages, think = false, max = 3000, signal, on = () => {}, extra = {} }) {
-    const r = await post('/v1/chat/completions', {
-      messages, stream: true, return_progress: true, max_tokens: max + (think ? 2000 : 0),
-      chat_template_kwargs: { enable_thinking: think }, ...style(think), ...extra,
-    }, signal);
+  // What the engine sends back, one piece at a time
+  async function* pieces(body, signal) {
+    if (Web) { yield* Web.chat(body, signal); return; }
+    const r = await post('/v1/chat/completions', body, signal);
     if (!r.ok) {
       const e = await r.json().catch(() => null);
-      const kind = e?.error?.type;
-      throw Object.assign(new Error(kind === 'exceed_context_size_error' ? 'This is too long for the AI to read at once. Start a new chat, or add a shorter file.' : e?.error?.message || `The AI engine answered with error ${r.status}.`), { kind });
+      throw Object.assign(new Error(e?.error?.message || `The AI engine answered with error ${r.status}.`), { kind: e?.error?.type });
     }
     const reader = r.body.getReader(), dec = new TextDecoder();
-    let buf = '', text = '', finish = null, speed = 0;
+    let buf = '';
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) return;
       buf += dec.decode(value, { stream: true });
       let nl;
       while ((nl = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
-        if (!line.startsWith('data:')) { if (line.startsWith('error:')) throw new Error(JSON.parse(line.slice(6)).message || 'The AI engine stopped.'); continue; }
-        const data = line.slice(5).trim();
-        if (data === '[DONE]') continue;
-        const j = JSON.parse(data);
+        if (line.startsWith('error:')) throw new Error(JSON.parse(line.slice(6)).message || 'The AI engine stopped.');
+        const data = line.startsWith('data:') ? line.slice(5).trim() : '';
+        if (data && data !== '[DONE]') yield JSON.parse(data);
+      }
+    }
+  }
+
+  // Streams one answer. on({ reading }), on({ thinking }), on({ text })
+  async function ask({ messages, think = false, max = 3000, signal, on = () => {}, extra = {} }) {
+    let text = '', finish = null, speed = 0;
+    try {
+      for await (const j of pieces({
+        messages, stream: true, return_progress: true, max_tokens: max + (think ? 2000 : 0),
+        chat_template_kwargs: { enable_thinking: think }, ...style(think), ...extra,
+      }, signal)) {
         if (j.error) throw new Error(j.error.message || 'The AI engine stopped.');
         const p = j.prompt_progress, c = j.choices?.[0];
         if (p) on({ reading: p.total > p.cache ? (p.processed - p.cache) / (p.total - p.cache) : 1 });
@@ -65,13 +76,17 @@ const Ai = (() => {
         if (c?.finish_reason) finish = c.finish_reason;
         if (j.timings) speed = j.timings.predicted_per_second;
       }
+    } catch (e) {
+      if (e.kind === 'exceed_context_size_error') e.message = 'This is too long for the AI to read at once. Start a new chat, or add a shorter file.';
+      throw e;
     }
     if (!finish) throw new Error('The AI engine stopped in the middle of the answer.');
     return { text, finish, speed };
   }
 
-  // 'waking' while the model loads, then 'awake' or 'asleep'
+  // 'waking' while the model loads, then 'awake' or 'asleep'. In a browser also 'none', before the AI is downloaded.
   async function state() {
+    if (Web) return Web.state();
     try {
       const h = await fetch(url('/health'));
       if (!h.ok) return 'waking';

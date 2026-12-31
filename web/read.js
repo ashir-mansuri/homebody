@@ -146,7 +146,7 @@ const Read = (() => {
     return m[1] && m[5] || m[2] ? -n : n;
   }
 
-  // ---------- tables: the Mac does the sums, not the AI ----------
+  // ---------- tables: Homebody does the sums, not the AI ----------
   const tidy = (n) => +n.toFixed(4);
   const show = (n) => tidy(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const cellText = (c) => (typeof c === 'number' ? String(tidy(c)) : String(c).replace(/\s*\n\s*/g, ' ').trim());
@@ -183,7 +183,7 @@ const Read = (() => {
       for (const r of real) if (typeof r.cells[i] === 'number' && cellText(r.cells[g.i] ?? '')) by.set(cellText(r.cells[g.i]), (by.get(cellText(r.cells[g.i])) || 0) + r.cells[i]);
       sums.push(`${head[i]} by ${head[g.i]}: ` + [...by].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${show(v)}`).join(', '));
     }
-    const facts = `Sheet "${name}": ${real.length} rows. Columns: ${head.join(', ')}.` + (sums.length ? `\nWorked out by the Mac from every row:\n${sums.join('\n')}` : '');
+    const facts = `Sheet "${name}": ${real.length} rows. Columns: ${head.join(', ')}.` + (sums.length ? `\nWorked out by the app from every row:\n${sums.join('\n')}` : '');
     const above = headed ? rows.slice(0, h).map((r) => r.cells.map(cellText).filter(Boolean).join(' ')).join('\n') : '';
     const line = (r) => `${r.n}: ${Array.from({ length: width }, (_, i) => cellText(r.cells[i] ?? '')).join(' | ')}`;
     const parts = [];
@@ -230,7 +230,7 @@ const Read = (() => {
 
   const kindOf = (name) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || '';
   const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp']);
-  const NATIVE = new Set(['pdf', 'doc', 'rtf', 'odt']); // the Mac app reads these
+  const NATIVE = new Set(['pdf', 'doc', 'rtf', 'odt']); // read by the Mac app, or by the web app's PDF reader
 
   // file -> { name, facts, parts:[{at,text}] }
   async function file(f, mac) {

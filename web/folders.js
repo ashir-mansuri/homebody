@@ -1,4 +1,4 @@
-const mac = (op, args = {}) => window.webkit.messageHandlers.mac.postMessage({ op, ...args });
+const mac = Web ? Web.mac : (op, args = {}) => window.webkit.messageHandlers.mac.postMessage({ op, ...args });
 
 // Finds the right passages in the person's folders for one question.
 const Folders = (() => {
@@ -55,9 +55,9 @@ const Folders = (() => {
     const hits = [...files.values()];
     for (const f of hits) f.parts.sort((x, y) => x.row - y.row);
     const count = state.read.toLocaleString('en-US');
-    const listed = all.length ? `\n\nFiles that contain every one of these words (${words.join(', ')}): ${all.length}. ${all.slice(0, 25).map((f) => `"${f.name}" in ${f.where}`).join('; ')}${all.length > 25 ? '; and more' : ''}.` : '';
+    const listed = all.length ? `\n\nFiles that contain every one of these words (${words.join(', ')}): ${all.length}. ${all.slice(0, 25).map((f) => `"${f.name}"${f.where ? ` in ${f.where}` : ''}`).join('; ')}${all.length > 25 ? '; and more' : ''}.` : '';
     const text = hits.length
-      ? `The person's folders were searched (${count} files). These passages match best, but not all of them may be useful.\n\n${hits.map((f) => `File "${f.name}" in ${f.where}:\n${f.parts.map((p) => (p.at ? `[${p.at}]\n${p.text}` : p.text)).join('\n\n')}`).join('\n\n---\n\n')}${listed}`
+      ? `The person's folders were searched (${count} files). These passages match best, but not all of them may be useful.\n\n${hits.map((f) => `File "${f.name}"${f.where ? ` in ${f.where}` : ''}:\n${f.parts.map((p) => (p.at ? `[${p.at}]\n${p.text}` : p.text)).join('\n\n')}`).join('\n\n---\n\n')}${listed}`
       : `The person's folders were searched (${count} files) and nothing new was found for these words: ${[...words, ...extra].join(', ')}.${listed}`;
     return { text, hits: { count: state.read, waiting: state.of - state.done, words: [...words, ...extra], files: hits, all: all.length > hits.length ? all.slice(0, 100).map(({ id, name, where }) => ({ id, name, where })) : [] } };
   }

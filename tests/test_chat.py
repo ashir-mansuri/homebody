@@ -56,7 +56,7 @@ class Chat(unittest.TestCase):
             if not any(f'ITEM-{i} ' in str(r['messages']) for r in parts): self.fail(f'line {i} was never read')
 
     def test_excel_totals_go_along(self):
-        self.add('purchases.xlsx'); self.ask('Which supplier gets the most money?'); self.assertIn('Amount EUR by Supplier:', self.sent()); self.assertIn('Worked out by the Mac', self.sent())
+        self.add('purchases.xlsx'); self.ask('Which supplier gets the most money?'); self.assertIn('Amount EUR by Supplier:', self.sent()); self.assertIn('Worked out by the app', self.sent())
 
     def test_image_and_its_text(self):
         import io; from PIL import Image

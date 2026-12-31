@@ -49,7 +49,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         let origin = "http://127.0.0.1:\(engine.port)"
         let html = read("index.html")
             .replacingOccurrences(of: "{{STYLE}}", with: read("style.css"))
-            .replacingOccurrences(of: "{{SCRIPT}}", with: ["read.js", "md.js", "ai.js", "folders.js", "app.js"].map(read).joined(separator: "\n"))
+            .replacingOccurrences(of: "{{SCRIPT}}", with: ["icons.js", "read.js", "md.js", "ai.js", "folders.js", "app.js"].map(read).joined(separator: "\n"))
             .replacingOccurrences(of: "{{ENGINE}}", with: origin)
             .replacingOccurrences(of: "{{BOOT}}", with: Page.json(boot).replacingOccurrences(of: "<", with: "\\u003c"))
         view.loadHTMLString(html, baseURL: URL(string: origin + "/"))

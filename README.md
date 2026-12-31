@@ -1,6 +1,11 @@
 # Homebody
 
-An AI that never leaves home. Homebody is a Mac app that chats, finds facts in your files, looks at images and talks, with the Wi-Fi off.
+An AI that never leaves home. Homebody chats, finds facts in your files, looks at images and talks, with the Wi-Fi off.
+
+There are two ways to use it:
+
+- **In a browser:** open <https://ashir-mansuri.github.io/homebody/>. There is nothing to install, and it works on a phone too.
+- **As a Mac app:** faster, and it can do a little more. See [Install the Mac app](#install-the-mac-app).
 
 ![The Homebody window](docs/homebody.png)
 
@@ -13,7 +18,30 @@ An AI that never leaves home. Homebody is a Mac app that chats, finds facts in y
 - **Talk.** Press the microphone, ask, and pause. It answers aloud.
 - **Quick bar.** Press Option + Shift + Space in any app. Or select text, then right-click, Services, Ask Homebody.
 
-## Install
+## The web app
+
+The AI runs inside the page, on your own device. The website only hands over the files; it never sees what you type.
+
+1. Open the page in Chrome (the fastest) or Safari.
+2. Choose an AI and press Download. This happens once. Keep the page open until it finishes.
+3. To open it like an app, choose **Install** in Chrome, **Add to Dock** in Safari, or **Add to Home Screen** on a phone. On an iPhone, do this before the download, because the Home Screen app keeps its own copy.
+
+| AI | Download | For |
+|---|---|---|
+| Small | 0.7 GB | Phones, and short questions |
+| Medium | 1.9 GB | Most computers |
+| Large | 3.4 GB | Computers with 16 GB of memory. The same AI as in the Mac app |
+
+What is different from the Mac app:
+
+- It is slower, because a browser can't use the whole chip. Without a graphics chip it is very slow.
+- It can't read scanned PDFs, or .doc and .rtf files.
+- Chrome and Edge remember your folders and notice new files. Safari and phones hand over a folder once, so add it again to take in changes.
+- Talking works only where the browser can turn speech into text without the internet. Otherwise use the microphone on your keyboard.
+- Chats stay in that one browser. Clearing its data for the site deletes the chats and the AI.
+- Safari may clear the data of a site you have not opened for a week. The installed app is safe from that.
+
+## Install the Mac app
 
 You need a Mac with an Apple chip, 16 GB of memory, macOS 14 or newer, and about 5 GB of free space.
 
@@ -27,11 +55,11 @@ The first time, this downloads the AI (3.4 GB). If the download stops, run it ag
 
 There is also a larger AI that knows more, but it is much slower and needs most of the memory of a 16 GB Mac. To add it, run `bash scripts/get-ai.sh careful` (6.6 GB), then choose **Careful** in Settings.
 
-Homebody is a Mac app, not a website, so it cannot run on GitHub Pages. The AI needs your Mac's own chip and memory.
-
 ## Is it really offline?
 
-Yes, after the install. You can turn off Wi-Fi and check.
+Yes, after the download. You can turn off Wi-Fi and check.
+
+The web app may load only its own files, and the AI from Hugging Face. The browser blocks every other connection. For the Mac app:
 
 - The AI runs inside your Mac. It listens only on the Mac itself, and only answers requests with a key that changes each time the app opens.
 - The window is not allowed to connect to anything else, so even a harmful file cannot make it send your text away.
@@ -43,7 +71,7 @@ Chats, and a copy of the text from the folders you choose, are in `~/Library/App
 
 ## What to expect
 
-- It is a small model (4 billion parameters). It is good at writing, explaining and reading what you give it. It makes more mistakes than the large online ones, and it knows nothing recent. Check anything important.
+- It is a small model (4 billion parameters in the Mac app). It is good at writing, explaining and reading what you give it. It makes more mistakes than the large online ones, and it knows nothing recent. Check anything important.
 - Speed depends on your Mac. Low Power Mode, a full memory and an empty battery make it slower.
 - Long files take time. For a normal question, Homebody finds the passages that match and reads only those. "Read the whole file" is slower and more complete.
 - Folder search looks for words, not meaning. The AI adds other words for the same thing, but it can still miss a file that says it very differently.
@@ -59,10 +87,11 @@ Chats, and a copy of the text from the folders you choose, are in `~/Library/App
 |---|---|
 | `mac/` | The app itself in Swift: windows, shortcut, folder index (SQLite), PDF and scan reading, speech, and starting the engine |
 | `web/` | The interface, file reading and search, in plain JavaScript with no libraries |
-| `scripts/` | Building the app, and downloading the AI with its checksums |
+| `index.html`, `sw.js`, `site/` | The web app: the same interface, with the AI, the folder index and the PDF reader running in the browser |
+| `scripts/` | Building the Mac app, and downloading the AI with its checksums |
 | `tests/` | Tests that use the interface like a person would |
 
-The engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence). The models are [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) and [9B](https://huggingface.co/Qwen/Qwen3.5-9B) (Apache 2.0 licence), in the compressed versions by [Unsloth](https://huggingface.co/unsloth). Neither is stored in this repository.
+The engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence). In the browser it runs through [wllama](https://github.com/ngxson/wllama); `site/lib/README.md` lists everything the web app includes. The models are Qwen3.5 [0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B), [2B](https://huggingface.co/Qwen/Qwen3.5-2B), [4B](https://huggingface.co/Qwen/Qwen3.5-4B) and [9B](https://huggingface.co/Qwen/Qwen3.5-9B) (Apache 2.0 licence), in the compressed versions by [Unsloth](https://huggingface.co/unsloth). Neither is stored in this repository.
 
 To run the tests, install Google Chrome and Poppler, then:
 
@@ -70,6 +99,8 @@ To run the tests, install Google Chrome and Poppler, then:
 pip install playwright pillow openpyxl python-docx python-pptx reportlab
 bash scripts/test.sh
 ```
+
+The web app's tests need a small chat model at `build/test-model.gguf`, and are left out without one.
 
 ## Remove it
 
