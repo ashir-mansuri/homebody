@@ -18,7 +18,7 @@ class Folders(unittest.TestCase):
         (f / 'Work/locked.docx').write_bytes(b'not a zip'); (f / 'Home/ticket.png').write_bytes(b'x')
         self.e = FakeEngine(); self.e.reply = self.ai; self.words = ''; self.said = 'Fine.'
         self.mac = Mac(self.t / 'index.db'); self.mac.next_folder = f
-        self.pg, _, self.b = session(self.p, self.e.port, context=32768, mac=self.mac); self.pg.wait_for_selector('body[data-lamp=awake]')
+        self.pg, _, self.b = session(self.p, self.e.port, context=16384, mac=self.mac); self.pg.wait_for_selector('body[data-lamp=awake]')
     def tearDown(self): self.b.close(); self.mac.index.kill(); shutil.rmtree(self.t); self.assertEqual(self.pg.errors, [])
     def ai(self, body, text): return {'text': self.words if 'Their files will be searched' in text else self.said}
     def add(self):
@@ -45,6 +45,7 @@ class Folders(unittest.TestCase):
         self.add(); self.words = 'tenant, landlord, monthly payment, lease'
         self.ask('What rent do I owe?'); self.assertIn('The tenant pays 1,850 dollars', self.sent())
         ask = self.e.requests[-2]['messages'][-1]['content']; self.assertIn('What rent do I owe?', ask)
+        n = len(self.e.requests); self.pg.click('text=New chat'); self.ask('What is my car insurance policy number?'); self.assertEqual(len(self.e.requests), n + 1)  # clear at once, so no extra step
         self.words = 'deposit'; self.ask('mari deposit ketli che?'); self.assertIn('ketli', self.sent())  # Gujarati in English letters
 
     def test_which_files_mention(self):

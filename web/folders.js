@@ -26,13 +26,19 @@ const Folders = (() => {
     } catch (e) { if (e.name === 'AbortError') throw e; return []; }
   }
 
+  // One of the best passages has every word of the question, in some form
+  const root = (w) => w.toLowerCase().replace(/(?<=\p{L}{4})(ies|ing|ed|es|s|y)$/u, '');
+  const clear = (rows, words) => words.length > 1 && rows.slice(0, 5).some((r) => { const t = `${r.name} ${r.text}`.toLowerCase(); return words.every((w) => t.includes(root(w))); });
+
   // seen: passages this chat has already been given. before: the chat so far, so "and the second one?" makes sense.
   async function find({ question, before, seen, signal }) {
     const words = own(question);
     if (!words.length) return null;
-    const extra = await more(question, before, signal);
     const state = await mac('update-folders', { wait: 2.5 }); // takes in files saved a moment ago
-    const [a, b, all] = await Promise.all([mac('find', { words, limit: 40 }), extra.length ? mac('find', { words: extra, limit: 40 }) : [], mac('files-with-all', { words })]);
+    const [a, all] = await Promise.all([mac('find', { words, limit: 40 }), mac('files-with-all', { words })]);
+    // Asking the AI for other words takes a few seconds, so only do it when the person's own words did not find one clear passage
+    const extra = clear(a, words) ? [] : await more(question, before, signal);
+    const b = extra.length ? await mac('find', { words: extra, limit: 40 }) : [];
 
     // Join both lists: a passage high in either one is good, and high in both is best
     const score = new Map(), row = new Map();

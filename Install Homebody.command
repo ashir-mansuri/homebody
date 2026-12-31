@@ -25,11 +25,11 @@ until bash scripts/build.sh; do
 done
 
 echo
-echo "Step 2 of 3: getting the AI (6.6 GB, once only)"
+echo "Step 2 of 3: getting the AI (3.4 GB, once only)"
 bash scripts/get-ai.sh || stop "The AI is not complete yet."
 
 echo
-echo "Step 3 of 3: testing it, offline, for about a minute"
+echo "Step 3 of 3: testing it, offline. A Homebody window opens and closes by itself"
 osascript -e 'tell application id "io.github.ashir-mansuri.homebody" to quit' >/dev/null 2>&1
 for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x Homebody >/dev/null || break; sleep 0.5; done
 mkdir -p "$HOME/Applications"

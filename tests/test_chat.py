@@ -12,7 +12,7 @@ class Chat(unittest.TestCase):
     def setUp(self): self.e = FakeEngine(); self.b = None; self.open()
     def open(self, **k):
         if self.b: self.b.close()
-        self.pg, self.mac, self.b = session(self.p, self.e.port, context=32768, **k); self.pg.wait_for_selector('body[data-lamp=awake]')
+        self.pg, self.mac, self.b = session(self.p, self.e.port, context=16384, **k); self.pg.wait_for_selector('body[data-lamp=awake]')
     def tearDown(self): self.b.close(); self.assertEqual([e for e in self.pg.errors if 'ERR_' not in e and 'status of' not in e], [])
     def ask(self, text, wait=True):
         self.pg.fill('.composer textarea', text); self.pg.keyboard.press('Enter')
@@ -85,8 +85,8 @@ class Chat(unittest.TestCase):
     def test_long_chat_lets_go_of_the_oldest(self):
         self.e.reply = lambda b, t: {'text': 'long answer ' * 700}
         for i in range(16): self.ask(f'Question {i} ' + 'pad ' * 1200)
-        sizes = [sum(len(m['content']) // 4 for m in r['messages']) for r in self.e.requests]; self.assertLess(max(sizes), 27500)
-        firsts = [r['messages'][1]['content'].split(' pad')[0] for r in self.e.requests]; self.assertEqual(firsts[-1] != 'Question 0', True); self.assertLessEqual(len(set(firsts)), 4)  # moves in big steps, not every turn
+        sizes = [sum(len(m['content']) // 4 for m in r['messages']) for r in self.e.requests]; self.assertLess(max(sizes), 11600)
+        firsts = [r['messages'][1]['content'].split(' pad')[0] for r in self.e.requests]; self.assertEqual(firsts[-1] != 'Question 0', True); self.assertLessEqual(len(set(firsts)), 6)  # moves in big steps, not every turn
         for r in self.e.requests: self.assertEqual(r['messages'][1]['role'], 'user')
 
     def test_switching_chats_while_it_answers(self):
@@ -123,6 +123,11 @@ class Chat(unittest.TestCase):
     def test_settings(self):
         self.pg.click('text=Settings'); self.pg.fill('.settings textarea', 'I work in purchasing.'); self.pg.select_option('[name=look]', 'day'); self.assertEqual(self.pg.get_attribute('html', 'data-look'), 'day')
         self.pg.select_option('[name=shortcut]', 'cmd+shift+space'); self.pg.wait_for_selector('.toast'); self.pg.keyboard.press('Escape'); self.ask('Hello'); self.assertIn('I work in purchasing.', self.e.requests[-1]['messages'][0]['content'])
+
+    def test_choosing_the_ai(self):
+        self.pg.click('text=Settings'); self.pg.select_option('[name=brain]', 'careful'); self.pg.wait_for_timeout(100); self.assertEqual(self.mac.ops('brain')[0]['id'], 'careful'); self.assertEqual(self.mac.settings['brain'], 'careful'); self.pg.keyboard.press('Escape'); self.ask('Hello'); self.assertIn('Fine.', self.pg.inner_text('.ai'))
+        self.mac.brains = ['quick']; self.pg.click('text=Settings'); self.assertTrue(self.pg.is_disabled('[name=brain]'))
+        self.pg.keyboard.press('Escape'); self.pg.evaluate('HB.power({ low: true })'); self.assertIn('Low Power Mode is on', self.pg.inner_text('.status'))
 
     def test_nothing_can_leave(self):
         other = FakeEngine(); reached = []; other.server.RequestHandlerClass.do_GET = lambda h: (reached.append(h.path), h.out(200, {}))

@@ -5,9 +5,6 @@ enum Folder {
     static let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Homebody", isDirectory: true)
     static let chats = home.appendingPathComponent("chats", isDirectory: true)
     static let engine = home.appendingPathComponent("engine/llama-server")
-    static let model = home.appendingPathComponent("models/model.gguf")
-    static let vision = home.appendingPathComponent("models/vision.gguf")
-    static let modelName = home.appendingPathComponent("models/name.txt")
     static let settings = home.appendingPathComponent("settings.json")
     static let index = home.appendingPathComponent("folders.db")
     static let log = home.appendingPathComponent("engine.log")
@@ -19,22 +16,41 @@ enum Folder {
     }
 }
 
+/// Two sizes of AI. Quick leaves enough memory free on a 16 GB Mac, which matters most for speed.
+enum Brain: String, CaseIterable {
+    case quick, careful
+    var name: String { self == .quick ? "Qwen3.5 4B" : "Qwen3.5 9B" }
+    var model: URL { Folder.home.appendingPathComponent(self == .quick ? "models/quick.gguf" : "models/model.gguf") }
+    /// The part that looks at images
+    var vision: URL { Folder.home.appendingPathComponent(self == .quick ? "models/quick-vision.gguf" : "models/vision.gguf") }
+    var isHere: Bool { FileManager.default.fileExists(atPath: model.path) }
+}
+
 /// Runs llama.cpp's server as a child process. It listens only on this Mac, and only answers
 /// requests that carry a key made fresh each time the app opens.
 @MainActor
 final class Engine {
-    static let context = 32768
+    static let context = 16384
+    private var wanted = Brain.quick
+    /// The one the person chose, or the other one if that is not downloaded
+    var brain: Brain { wanted.isHere ? wanted : Brain.allCases.first { $0.isHere } ?? wanted }
     let port: UInt16 = Engine.freePort()
     let key = UUID().uuidString.replacingOccurrences(of: "-", with: "")
     /// state is "waking" or "off"; why is a message for the person
     var onChange: (String, String?) -> Void = { _, _ in }
     private var process: Process?
 
+    func use(_ brain: Brain) {
+        let before = self.brain
+        wanted = brain
+        if process != nil, self.brain != before { restart() }
+    }
+
     func start() {
         guard process == nil else { return }
         stopLeftover()
         let files = FileManager.default
-        guard files.fileExists(atPath: Folder.engine.path), files.fileExists(atPath: Folder.model.path) else {
+        guard files.fileExists(atPath: Folder.engine.path), brain.isHere else {
             onChange("off", "The AI files are missing. Run Install Homebody again.")
             return
         }
@@ -42,7 +58,7 @@ final class Engine {
         let p = Process()
         p.executableURL = Folder.engine
         var arguments = [
-            "-m", Folder.model.path,
+            "-m", brain.model.path,
             "--host", "127.0.0.1", "--port", String(port),
             "--cors-origins", "localhost", "--offline", "--no-ui", "--alias", "homebody",
             "-c", String(Engine.context), "-np", "1", "-ngl", "99", "--jinja",
@@ -52,8 +68,8 @@ final class Engine {
             "--sleep-idle-seconds", "600",
             "-lv", "2",
         ]
-        if files.fileExists(atPath: Folder.vision.path) {
-            arguments += ["--mmproj", Folder.vision.path, "--image-min-tokens", "1024", "--image-max-tokens", "1500"]
+        if files.fileExists(atPath: brain.vision.path) {
+            arguments += ["--mmproj", brain.vision.path, "--image-max-tokens", "1024"]
         }
         p.arguments = arguments
         p.environment = ProcessInfo.processInfo.environment.merging(["LLAMA_API_KEY": key]) { _, new in new }

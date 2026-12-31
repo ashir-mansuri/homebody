@@ -3,13 +3,13 @@ const Ai = (() => {
   const { port, key } = window.BOOT;
   const url = (path) => `http://127.0.0.1:${port}${path}`;
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` };
-  const CONTEXT = window.BOOT.context || 32768;
+  const CONTEXT = window.BOOT.context || 16384;
   const LIMITS = {
-    history: Math.floor(CONTEXT * 0.82), // tokens of chat sent with each question; the rest is room for the answer
-    passages: Math.min(4000, Math.floor(CONTEXT * 0.4)), // passages picked from a long file: about 20 seconds of reading
+    history: Math.floor(CONTEXT * 0.7), // tokens of chat sent with each question; the rest is room for the answer
+    passages: Math.min(3000, Math.floor(CONTEXT * 0.4)), // passages picked from long files: enough to answer from, and still quick to read
     whole: Math.min(20000, Math.floor(CONTEXT * 0.6)), // a file up to this size can be read in one go
     part: Math.min(6000, Math.floor(CONTEXT * 0.4)), // bigger files are read in parts of this size
-    image: 1500,
+    image: 1024,
   };
 
   const post = (path, body, signal) => fetch(url(path), { method: 'POST', headers, body: JSON.stringify(body), signal });
@@ -30,13 +30,13 @@ const Ai = (() => {
 
   // Close to the values recommended for Qwen3.5. presence_penalty is a little lower in plain mode, so that answers do not drift into another language.
   const style = (think) => (think
-    ? { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 1.5, reasoning_budget_tokens: 3000 }
+    ? { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 1.5, reasoning_budget_tokens: 2000 }
     : { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, presence_penalty: 1.0 });
 
   // Streams one answer. on({ reading }), on({ thinking }), on({ text })
-  async function ask({ messages, think = false, max = 4096, signal, on = () => {}, extra = {} }) {
+  async function ask({ messages, think = false, max = 3000, signal, on = () => {}, extra = {} }) {
     const r = await post('/v1/chat/completions', {
-      messages, stream: true, return_progress: true, max_tokens: max + (think ? 3000 : 0),
+      messages, stream: true, return_progress: true, max_tokens: max + (think ? 2000 : 0),
       chat_template_kwargs: { enable_thinking: think }, ...style(think), ...extra,
     }, signal);
     if (!r.ok) {

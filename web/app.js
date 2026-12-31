@@ -7,7 +7,7 @@ const esc = Md.esc;
 const panes = '<i></i><i></i><i></i><i></i>';
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-let settings = { look: 'night', about: '', voice: '', aloud: true, shortcut: 'alt+shift+space', think: false, folders: false, images: false, ...window.BOOT.settings };
+let settings = { look: 'night', about: '', voice: '', aloud: true, shortcut: 'alt+shift+space', think: false, brain: 'quick', folders: false, images: false, ...window.BOOT.settings };
 let index = [];             // [{ id, title, at }]
 let chat = fresh();
 let pending = [];           // files and images waiting in the composer
@@ -74,12 +74,13 @@ $('#app').outerHTML = QUICK ? `
 const input = $('textarea'), form = $('.composer'), picker = $('input[type=file]'), thread = $('.thread'), scroller = $('.scroll');
 
 // ---------- the lamp: one light that shows what the AI is doing ----------
+let lowPower = !!window.BOOT.lowPower;
 const LAMP_TEXT = { waking: 'Waking up the AI', awake: 'Runs on this Mac. Nothing you type leaves it.', asleep: 'Resting to free up memory. It wakes when you ask.', off: 'The AI has stopped.' };
 function setLamp(s) {
   lamp = s;
   document.body.dataset.lamp = run ? 'busy' : s;
   const st = $('.status');
-  if (st && !hearing) st.innerHTML = s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : LAMP_TEXT[s];
+  if (st && !hearing) st.innerHTML = s === 'off' ? `${LAMP_TEXT.off} <button data-do="restart">Start it again</button>` : s === 'awake' && lowPower ? 'Low Power Mode is on, so answers are slower.' : LAMP_TEXT[s];
 }
 // Right after the app opens, the engine does not answer at all yet. That is waking up too.
 async function awake(aborted = () => false) {
@@ -477,6 +478,7 @@ async function openSettings() {
   d.innerHTML = `<form method="dialog">
     <header><h2 tabindex="-1" autofocus>Settings</h2><button class="ghost" aria-label="Close">${icon('x')}</button></header>
     <label class="tall"><span>About you<small>Homebody keeps this in mind in every chat.</small></span><textarea name="about" rows="3" placeholder="My work, my languages, how I like answers">${esc(settings.about)}</textarea></label>
+    <label><span>AI<small>${info.brains.length > 1 ? 'Careful knows more, but is much slower and needs more memory.' : `${esc(info.model)}, the only one on this Mac.`}</small></span><select name="brain"${info.brains.length > 1 ? '' : ' disabled'}>${options([['quick', 'Quick'], ['careful', 'Careful']].filter(([k]) => info.brains.includes(k)), info.brain)}</select></label>
     <label><span>Look</span><select name="look">${options([['night', 'Night'], ['day', 'Day'], ['auto', 'Same as the Mac']], settings.look)}</select></label>
     <label><span>Quick bar shortcut<small>Works in any app while Homebody is open.</small></span><select name="shortcut">${options(Object.entries(SHORTCUTS), settings.shortcut)}</select></label>
     <label><span>Voice language<small>${info.voices.length ? 'Languages your Mac can hear offline.' : 'Turn on Dictation in System Settings, Keyboard, to add a language.'}</small></span><select name="voice"${info.voices.length ? '' : ' disabled'}>${options([['', 'Same as the Mac'], ...info.voices.map((v) => [v.id, v.name])], settings.voice)}</select></label>
@@ -490,6 +492,7 @@ async function openSettings() {
     settings[name] = v; sys.tokens = undefined;
     await keep();
     if (name === 'look') look();
+    if (name === 'brain') { stop(); setLamp('waking'); await mac('brain', { id: v }); watch(); }
     if (name === 'shortcut' && !(await mac('shortcut', { keys: v }))) toast('Another app already uses this shortcut. Choose a different one.');
   };
   d.onclick = (e) => { if (e.target === d) d.close(); };
@@ -562,6 +565,7 @@ const HB = {
     if (done) { endListening(); if (text) send({ text, bySpeech: true }); }
   },
   job({ id, note }) { jobs.get(id)?.(note); },
+  power({ low }) { lowPower = low; setLamp(lamp); },
   quiet() { talking = null; },
   async show({ id }) { index = JSON.parse(await mac('list')); await open(id); drawList(); },
   took({ json }) { settings = { ...settings, ...JSON.parse(json) }; sys.tokens = undefined; look(); sync(); }, // changed in the other window
@@ -573,7 +577,7 @@ const HB = {
   new: () => reset(), settings: () => openSettings(), mic: () => listen(), attach: () => DO.attach(),
   // Run by the installer: asks the real AI a few questions and reports what came back.
   async check() {
-    const out = {}, say = (messages, max = 60) => Ai.ask({ messages, max, extra: { temperature: 0 } });
+    const { model, lowPower: saving } = await mac('info'), out = { model, lowPowerMode: saving }, say = (messages, max = 60) => Ai.ask({ messages, max, extra: { temperature: 0 } });
     const c = Object.assign(document.createElement('canvas'), { width: 900, height: 420 }), g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 420); g.fillStyle = '#d0021b'; g.beginPath(); g.arc(200, 210, 120, 0, 7); g.fill(); g.fillStyle = '#000'; g.font = '600 64px sans-serif'; g.fillText('INVOICE 4821', 380, 230);
     const picture = c.toDataURL('image/jpeg', 0.9);

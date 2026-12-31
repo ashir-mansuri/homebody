@@ -15,7 +15,7 @@ An AI that never leaves home. Homebody is a Mac app that chats, finds facts in y
 
 ## Install
 
-You need a Mac with an Apple chip, 16 GB of memory, macOS 14 or newer, and about 10 GB of free space.
+You need a Mac with an Apple chip, 16 GB of memory, macOS 14 or newer, and about 5 GB of free space.
 
 ```bash
 git clone https://github.com/ashir-mansuri/homebody.git
@@ -23,7 +23,9 @@ cd homebody
 bash "Install Homebody.command"
 ```
 
-The first time, this downloads the AI (6.6 GB). If the download stops, run it again and it carries on. To update, run `git pull` and install again.
+The first time, this downloads the AI (3.4 GB). If the download stops, run it again and it carries on. To update, run `git pull` and install again.
+
+There is also a larger AI that knows more, but it is much slower and needs most of the memory of a 16 GB Mac. To add it, run `bash scripts/get-ai.sh careful` (6.6 GB), then choose **Careful** in Settings.
 
 Homebody is a Mac app, not a website, so it cannot run on GitHub Pages. The AI needs your Mac's own chip and memory.
 
@@ -41,7 +43,8 @@ Chats, and a copy of the text from the folders you choose, are in `~/Library/App
 
 ## What to expect
 
-- It is a small model (9 billion parameters). It is good at writing, explaining and reading what you give it. It makes more mistakes than the large online ones, and it knows nothing recent. Check anything important.
+- It is a small model (4 billion parameters). It is good at writing, explaining and reading what you give it. It makes more mistakes than the large online ones, and it knows nothing recent. Check anything important.
+- Speed depends on your Mac. Low Power Mode, a full memory and an empty battery make it slower.
 - Long files take time. For a normal question, Homebody finds the passages that match and reads only those. "Read the whole file" is slower and more complete.
 - Folder search looks for words, not meaning. The AI adds other words for the same thing, but it can still miss a file that says it very differently.
 - If an answer has a number that is not in the text that was found, Homebody says so. Open the source to be sure.
@@ -59,7 +62,7 @@ Chats, and a copy of the text from the folders you choose, are in `~/Library/App
 | `scripts/` | Building the app, and downloading the AI with its checksums |
 | `tests/` | Tests that use the interface like a person would |
 
-The engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence). The model is [Qwen3.5 9B](https://huggingface.co/Qwen/Qwen3.5-9B) (Apache 2.0 licence), in the [compressed version by Unsloth](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF). Neither is stored in this repository.
+The engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence). The models are [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) and [9B](https://huggingface.co/Qwen/Qwen3.5-9B) (Apache 2.0 licence), in the compressed versions by [Unsloth](https://huggingface.co/unsloth). Neither is stored in this repository.
 
 To run the tests, install Google Chrome and Poppler, then:
 

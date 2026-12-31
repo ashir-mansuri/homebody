@@ -43,7 +43,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
         }
         let settings = (try? Data(contentsOf: Folder.settings)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [String: Any]()
         let boot: [String: Any] = [
-            "port": Int(engine.port), "key": engine.key, "mode": mode == .quick ? "quick" : "main", "context": Engine.context,
+            "port": Int(engine.port), "key": engine.key, "mode": mode == .quick ? "quick" : "main", "context": Engine.context, "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
             "name": NSFullUserName().split(separator: " ").first.map(String.init) ?? "", "settings": settings,
         ]
         let origin = "http://127.0.0.1:\(engine.port)"
@@ -92,7 +92,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             (mode == .quick ? owner.main : owner.quick.page).tell("took", ["json": text("json")])
         case "look": owner.setLook(text("look"))
         case "info":
-            return ["model": (try? String(contentsOf: Folder.modelName, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Unknown",
+            return ["model": owner.engine.brain.name, "brain": owner.engine.brain.rawValue, "brains": Brain.allCases.filter(\.isHere).map(\.rawValue), "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
                     "voices": Voice.languages, "login": owner.opensAtLogin] as [String: Any]
         case "login": try owner.setOpensAtLogin(body["on"] as? Bool ?? false)
         case "shortcut": return owner.setShortcut(text("keys"))
@@ -119,6 +119,7 @@ final class Page: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegat
             owner.voice.quiet = { [weak self] in self?.tell("quiet") }
             owner.voice.say(text("text"))
         case "hush": owner.voice.hush()
+        case "brain": owner.engine.use(Brain(rawValue: text("id")) ?? .quick)
         case "restart": owner.engine.restart()
         case "open-main":
             owner.quick.hide()

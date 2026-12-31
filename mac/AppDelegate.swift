@@ -35,13 +35,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.main.tell("engine", message)
             self?.quick.page.tell("engine", message)
         }
+        let saved = (try? Data(contentsOf: Folder.settings)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        engine.use(Brain(rawValue: saved?["brain"] as? String ?? "") ?? .quick)
         main.load()
         quick.page.load()
         engine.start()
+        _ = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in self?.main.tell("power", ["low": ProcessInfo.processInfo.isLowPowerModeEnabled]) }
+        }
         if let checkFolder { try? librarian.index?.add(checkFolder.appendingPathComponent("papers")) }
         librarian.start()
 
-        let saved = (try? Data(contentsOf: Folder.settings)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         setLook(saved?["look"] as? String ?? "night")
         Shortcut.action = { [weak self] in self?.quick.toggle() }
         _ = setShortcut(saved?["shortcut"] as? String ?? "alt+shift+space")

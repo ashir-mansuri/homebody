@@ -13,6 +13,7 @@ class Mac:
     def __init__(self, db=None):
         self.chats, self.settings, self.calls = {}, None, []
         self.next_folder, self.done, self.of = None, 0, 0
+        self.brains = ['quick', 'careful']
         self.index = subprocess.Popen([*INDEX, '--serve', str(db)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) if db else None
     def ask_index(self, **r):
         if not self.index: return {'list': [], 'read': 0} if r['op'] == 'folders' else []
@@ -30,7 +31,7 @@ class Mac:
         if op == 'list': return json.dumps([{k: json.loads(c)[k] for k in ('id', 'title', 'at')} for c in self.chats.values()])
         if op == 'search': return [i for i, c in self.chats.items() if m['text'].lower() in c.lower()]
         if op == 'settings': self.settings = json.loads(m['json']); return True
-        if op == 'info': return {'model': 'Qwen3.5 9B', 'login': False, 'voices': [{'id': 'en-IN', 'name': 'English (India)'}, {'id': 'hi-IN', 'name': 'Hindi (India)'}]}
+        if op == 'info': return {'model': 'Qwen3.5 4B', 'brain': (self.settings or {}).get('brain', 'quick'), 'brains': self.brains, 'lowPower': False, 'login': False, 'voices': [{'id': 'en-IN', 'name': 'English (India)'}, {'id': 'hi-IN', 'name': 'Hindi (India)'}]}
         if op == 'shortcut': return m['keys'] != 'cmd+shift+space'
         if op == 'read' and 'id' in m: return self.pages(self.ask_index(op='path', id=m['id']))
         if op == 'read':

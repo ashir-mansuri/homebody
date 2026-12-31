@@ -22,7 +22,7 @@ class Install(unittest.TestCase):
         self.s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=self.s.serve_forever, daemon=True).start()
         u = f'http://127.0.0.1:{self.s.server_address[1]}'; sha = lambda n: hashlib.sha256((self.t / 'srv' / n).read_bytes()).hexdigest()
         x = (ROOT / 'scripts/get-ai.sh').read_text()
-        x = re.sub(r'engine_url=.*', f'engine_url="{u}/engine"', x); x = x.replace('$model_base/mmproj-F16.gguf', u + '/vision').replace('$model_base/Qwen3.5-9B-Q4_K_M.gguf', u + '/model')
+        x = re.sub(r'engine_url=.*', f'engine_url="{u}/engine"', x); x = re.sub(r'model_url=.*', f'model_url="{u}/model"', x); x = re.sub(r'vision_url=.*', f'vision_url="{u}/vision"', x)
         for k, n in (('engine_sha', 'engine'), ('model_sha', 'model'), ('vision_sha', 'vision')): x = re.sub(k + r'="\w+"', f'{k}="{sha(n)}"', x)
         (self.t / 'get.sh').write_text(x.replace('sleep 5', 'sleep 0')); self.home = self.t / 'home/Library/Application Support/Homebody'
     def tearDown(self): self.s.shutdown(); shutil.rmtree(self.t)
@@ -31,12 +31,19 @@ class Install(unittest.TestCase):
     def test_dropped_connection_carries_on(self):
         self.drop = 2; r = self.go(); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([a for n, a in self.log if n == 'model'], [0, 900_000, 1_800_000])
-        self.assertEqual((self.home / 'models/model.gguf').read_bytes(), (self.t / 'srv/model').read_bytes()); self.assertTrue(os.access(self.home / 'engine/llama-server', os.X_OK)); self.assertTrue((self.home / 'engine/libx.dylib').exists())
+        self.assertEqual((self.home / 'models/quick.gguf').read_bytes(), (self.t / 'srv/model').read_bytes()); self.assertTrue(os.access(self.home / 'engine/llama-server', os.X_OK)); self.assertTrue((self.home / 'engine/libx.dylib').exists())
         n = len(self.log); r = self.go(); self.assertEqual((r.returncode, len(self.log)), (0, n)); self.assertIn('already here', r.stdout)
     def test_closed_window_carries_on(self):
-        (self.home / 'models').mkdir(parents=True); m = (self.t / 'srv/model').read_bytes(); (self.home / 'models/model.gguf.part').write_bytes(m); (self.home / 'models/model.gguf.part.for').write_text(hashlib.sha256(m).hexdigest() + '\n')
+        (self.home / 'models').mkdir(parents=True); m = (self.t / 'srv/model').read_bytes(); (self.home / 'models/quick.gguf.part').write_bytes(m); (self.home / 'models/quick.gguf.part.for').write_text(hashlib.sha256(m).hexdigest() + '\n')
         r = self.go(); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
     def test_wrong_file_is_refused(self):
-        (self.t / 'srv/model').write_bytes(b'something else'); r = self.go(); self.assertEqual(r.returncode, 1); self.assertIn('not the one Homebody expects', r.stdout); self.assertFalse((self.home / 'models/model.gguf').exists()); self.assertFalse((self.home / 'models/model.gguf.part').exists())
+        (self.t / 'srv/model').write_bytes(b'something else'); r = self.go(); self.assertEqual(r.returncode, 1); self.assertIn('not the one Homebody expects', r.stdout); self.assertFalse((self.home / 'models/quick.gguf').exists()); self.assertFalse((self.home / 'models/quick.gguf.part').exists())
+
+class Files(unittest.TestCase):
+    def test_app_and_installer_use_the_same_files(self):
+        sh, sw = (ROOT / 'scripts/get-ai.sh').read_text(), (ROOT / 'mac/Engine.swift').read_text()
+        names = re.findall(r'_file="\$home/(models/[\w.-]+)"', sh); self.assertEqual(len(names), 4)
+        for n in names: self.assertIn(f'"{n}"', sw)
+        self.assertEqual(len(set(re.findall(r'_sha="(\w{64})"', sh))), 5)
 
 if __name__ == '__main__': unittest.main()
