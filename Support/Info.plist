@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Homebody</string>
+	<key>CFBundleDisplayName</key><string>Homebody</string>
+	<key>CFBundleIdentifier</key><string>io.github.ashir-mansuri.homebody</string>
+	<key>CFBundleExecutable</key><string>Homebody</string>
+	<key>CFBundleIconFile</key><string>Homebody</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSMicrophoneUsageDescription</key><string>Homebody listens only while you use the Talk button. Your voice stays on this Mac.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Homebody turns your speech into text on this Mac. Nothing is sent to Apple.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>So that Homebody can search the folders you chose. Nothing leaves this Mac.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>So that Homebody can search the folders you chose. Nothing leaves this Mac.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>So that Homebody can search the folders you chose. Nothing leaves this Mac.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>So that Homebody can search the folders you chose. Nothing leaves this Mac.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>So that Homebody can search the folders you chose. Nothing leaves this Mac.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key><dict><key>default</key><string>Ask Homebody</string></dict>
+			<key>NSMessage</key><string>askHomebody</string>
+			<key>NSPortName</key><string>Homebody</string>
+			<key>NSSendTypes</key><array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>
